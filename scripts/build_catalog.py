@@ -503,7 +503,6 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
                 "#profile-web-page-url: https://kinderdmitry.github.io/Scaner-proxy/scanner.html"
             )
         body = nl.join(profile_metadata + [
-            "#ping-type: tcp",
             "#ping-result: time",
             "#subscription-ping-onopen-enabled: 1",
         ] + selected)
