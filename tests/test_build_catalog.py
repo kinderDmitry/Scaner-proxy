@@ -134,6 +134,17 @@ class GeoTests(unittest.TestCase):
 
 
 class VerificationTests(unittest.TestCase):
+    def test_public_scanner_verification_ignores_socks_and_keeps_only_vless(self):
+        raw = [
+            ("mixed-feed", "socks5://user:pass@proxy.example:1080", {}),
+            ("mixed-feed", "vless://11111111-1111-4111-8111-111111111111@node.example:443?security=tls", {}),
+        ]
+        accepted = mod.parse_link(raw[1][1])
+        with patch.object(mod, "test_candidate", return_value=accepted) as verify:
+            count, nodes = mod.verify_records(raw, "sing-box", allowed_protocols={"VLESS"})
+        self.assertEqual(count, 1)
+        self.assertEqual([node["protocol"] for node in nodes], ["VLESS"])
+        verify.assert_called_once()
     def test_happ_via_proxy_get_ping_matches_default_get_mode(self):
         from types import SimpleNamespace
         response = SimpleNamespace(returncode=0, stdout="204 0.110000")

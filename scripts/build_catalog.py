@@ -505,7 +505,8 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
 
 def verify_records(raw: list[tuple[str, str, dict[str, str]]], sing_box: str,
                    workers: int = 8, max_candidates: int = MAX_CANDIDATES,
-                   per_source_limit: int = 200) -> tuple[int, list[dict[str, Any]]]:
+                   per_source_limit: int = 200,
+                   allowed_protocols: set[str] | None = None) -> tuple[int, list[dict[str, Any]]]:
     """Parse and verify one source family without mixing it with another."""
     candidates: dict[str, dict[str, Any]] = {}
     per_source: dict[str, int] = {}
@@ -513,7 +514,7 @@ def verify_records(raw: list[tuple[str, str, dict[str, str]]], sing_box: str,
         if per_source.get(source_name, 0) >= per_source_limit:
             continue
         item = parse_link(line)
-        if not item:
+        if not item or (allowed_protocols is not None and item["protocol"] not in allowed_protocols):
             continue
         item["source"] = source_name
         for field in ("country", "countryCode", "city"):
@@ -557,6 +558,7 @@ def build(config_path: Path, sing_box: str, site_dir: Path = SITE, workers: int 
             raw, sing_box, workers,
             max_candidates=MAX_SCANNER_CANDIDATES if prefix else MAX_CANDIDATES,
             per_source_limit=MAX_SCANNER_PER_SOURCE if prefix else 200,
+            allowed_protocols={"VLESS"} if prefix == "scanner" else None,
         )
         totals["candidates"] += candidate_count
         totals["verified"] += len(verified)

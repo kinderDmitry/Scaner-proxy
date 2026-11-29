@@ -1,3 +1,15 @@
+## [1.11.6] - 2026-11-29
+
+### Changed
+- Restricted the public Global Scanner to VLESS configurations only.
+- SOCKS5 links and address-only SOCKS feeds are no longer collected or verified by the public scanner.
+- Removed known SOCKS5-only feeds from the source list; mixed feeds are filtered to VLESS before verification.
+- Updated the scanner page to show VLESS-only counts and remove the protocol selector.
+- Left the separate uploaded-JSON catalog compatibility behavior unchanged.
+
+### Tests
+- Added regression coverage proving mixed feeds only submit VLESS nodes to the verification stage.
+
 ## [1.11.5] - 2026-11-29
 
 ### Fixed
