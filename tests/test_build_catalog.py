@@ -145,6 +145,27 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(count, 1)
         self.assertEqual([node["protocol"] for node in nodes], ["VLESS"])
         verify.assert_called_once()
+        self.assertEqual(verify.call_args.args[2], False)
+    def test_scanner_skips_xhttp_before_it_consumes_source_quota(self):
+        raw = [
+            ("large-feed", "vless://11111111-1111-4111-8111-111111111111@xhttp.example:443?security=tls&type=xhttp", {}),
+            ("large-feed", "vless://22222222-2222-4222-8222-222222222222@first.example:443?security=tls&type=tcp", {}),
+            ("large-feed", "vless://33333333-3333-4333-8333-333333333333@second.example:443?security=tls&type=tcp", {}),
+        ]
+        accepted = mod.parse_link(raw[1][1])
+        with patch.object(mod, "test_candidate", return_value=accepted) as verify:
+            count, nodes = mod.verify_records(
+                raw, "sing-box", per_source_limit=1,
+                allowed_protocols={"VLESS"}, measure_details=False
+            )
+        self.assertEqual(count, 1)
+        self.assertEqual([node["host"] for node in nodes], ["first.example"])
+        verify.assert_called_once()
+
+    def test_scanner_candidate_limits_are_expanded(self):
+        self.assertEqual(mod.MAX_SCANNER_CANDIDATES, 1200)
+        self.assertEqual(mod.MAX_SCANNER_PER_SOURCE, 400)
+
     def test_happ_via_proxy_get_ping_matches_default_get_mode(self):
         from types import SimpleNamespace
         response = SimpleNamespace(returncode=0, stdout="204 0.110000")
