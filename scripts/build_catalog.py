@@ -564,7 +564,9 @@ def verify_records(raw: list[tuple[str, str, dict[str, str]]], sing_box: str,
                 per_source[source_name] = per_source.get(source_name, 0) + 1
                 made_progress = True
                 break
-        if not made_progress:
+            if len(candidates) >= max_candidates:
+                break
+        if not made_progress or len(candidates) >= max_candidates:
             break
 
     items = list(candidates.values())
