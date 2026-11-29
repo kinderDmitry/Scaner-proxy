@@ -162,6 +162,17 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual([node["host"] for node in nodes], ["first.example"])
         verify.assert_called_once()
 
+    def test_scanner_never_exceeds_global_candidate_limit(self):
+        raw = [
+            (f"feed-{i}", f"socks5://node{i}.example:1080", {}) for i in range(10)
+        ]
+        with patch.object(mod, "test_candidate", side_effect=lambda item, _binary, _details=True: item):
+            count, verified = mod.verify_records(
+                raw, "unused-sing-box", max_candidates=1, per_source_limit=10
+            )
+        self.assertEqual(count, 1)
+        self.assertEqual(len(verified), 1)
+
     def test_scanner_candidate_limits_are_expanded(self):
         self.assertEqual(mod.MAX_SCANNER_CANDIDATES, 1200)
         self.assertEqual(mod.MAX_SCANNER_PER_SOURCE, 400)
