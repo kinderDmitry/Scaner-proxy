@@ -123,17 +123,17 @@ class WebsiteScriptTests(unittest.TestCase):
     def test_scanner_limit_updates_subscription_url_and_persists(self):
         html = (ROOT / "website" / "scanner.html").read_text(encoding="utf-8")
         self.assertIn('type="range"', html)
-        self.assertIn("localStorage.getItem(LIMIT_KEY)", html)
-        self.assertIn("localStorage.setItem(LIMIT_KEY,String(limit))", html)
+        self.assertIn("saveGlobalLimit", html)
+        self.assertIn("scanner-settings.json", html)
         self.assertIn("sub/scanner-\u0024{normalizeLimit(value)}.txt", html)
         self.assertIn("filtered.slice(0,limit)", html)
         self.assertIn("addEventListener('input'", html)
-        self.assertNotIn("new URL('sub/scanner.txt',base)", html)
+        self.assertNotIn("localStorage.getItem(LIMIT_KEY)", html)
 
     def test_public_scanner_page_shows_geo_filters_and_own_subscription(self):
         html = (ROOT / "website" / "scanner.html").read_text(encoding="utf-8")
         self.assertIn("data-scanner.json", html)
-        self.assertIn("sub/scanner-", html)
+        self.assertIn("new URL('sub/scanner.txt',base)", html)
         self.assertIn("scanner-\u0024{normalizeLimit(value)}.txt", html)
         self.assertIn("filtered.slice(0,limit)", html)
         self.assertIn("countryCode", html)
