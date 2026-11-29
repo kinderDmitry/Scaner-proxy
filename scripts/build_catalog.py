@@ -9,8 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "website"
 MAX_SOURCE_BYTES = 8 * 1024 * 1024
 MAX_CANDIDATES = 1000
-MAX_SCANNER_CANDIDATES = 300
-MAX_SCANNER_PER_SOURCE = 50
+MAX_SCANNER_CANDIDATES = 1200
+MAX_SCANNER_PER_SOURCE = 400
 MAX_PUBLISHED = 1000
 ALLOWED_SOURCE_HOSTS = {"raw.githubusercontent.com"}
 SUPPORTED = {"vless", "socks", "socks5"}
@@ -320,7 +320,7 @@ def with_location_label(uri: str, label: str) -> str:
     return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, parts.query, urllib.parse.quote(label, safe="")))
 
 
-def test_candidate(item: dict[str, Any], sing_box: str) -> dict[str, Any] | None:
+def test_candidate(item: dict[str, Any], sing_box: str, measure_details: bool = True) -> dict[str, Any] | None:
     if not is_public_host(item["host"]):
         return None
     try:
@@ -351,14 +351,19 @@ def test_candidate(item: dict[str, Any], sing_box: str) -> dict[str, Any] | None
                 latency_ms = happ_via_proxy_get_ping(local_port)
                 if latency_ms is None:
                     return None
-                speed = subprocess.run(["curl", "--silent", "--show-error", "--output", "/dev/null",
-                    "--write-out", "%{http_code} %{speed_download}", "--max-time", "10", "--connect-timeout", "3",
-                    "--proxy", "socks5h://127.0.0.1:" + str(local_port), SPEED_URL],
-                    capture_output=True, text=True, timeout=12)
-                speed_parts = speed.stdout.strip().split()
                 speed_mbps = 0.0
-                if speed.returncode == 0 and len(speed_parts) == 2 and speed_parts[0] == "200":
-                    speed_mbps = round(float(speed_parts[1]) * 8 / 1_000_000, 2)
+                services: dict[str, dict[str, Any]] = {}
+                # Public scanner mode mirrors HAPP's actual Ping test: one GET through
+                # the VLESS tunnel. Expensive speed/service probes remain for JSON uploads.
+                if measure_details:
+                    speed = subprocess.run(["curl", "--silent", "--show-error", "--output", "/dev/null",
+                        "--write-out", "%{http_code} %{speed_download}", "--max-time", "10", "--connect-timeout", "3",
+                        "--proxy", "socks5h://127.0.0.1:" + str(local_port), SPEED_URL],
+                        capture_output=True, text=True, timeout=12)
+                    speed_parts = speed.stdout.strip().split()
+                    if speed.returncode == 0 and len(speed_parts) == 2 and speed_parts[0] == "200":
+                        speed_mbps = round(float(speed_parts[1]) * 8 / 1_000_000, 2)
+                    services = check_services(local_port)
                 resolved_geo = lookup_geo(item["host"])
                 for field in ("country", "countryCode", "city"):
                     if resolved_geo.get(field):
@@ -367,7 +372,7 @@ def test_candidate(item: dict[str, Any], sing_box: str) -> dict[str, Any] | None
                 item["uri"] = with_location_label(item["uri"], item["name"])
                 item["latencyMs"] = latency_ms
                 item["speedMbps"] = speed_mbps
-                item["services"] = check_services(local_port)
+                item["services"] = services
                 item["verified"] = True
                 item["checkedAt"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
                 item["test"] = "HTTPS 204 через туннель"
@@ -515,24 +520,36 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
     )
 
 
+def is_testable_vless(item: dict[str, Any]) -> bool:
+    """Reject transports the pinned upstream sing-box runner cannot verify."""
+    if item.get("protocol") != "VLESS":
+        return True
+    transport = str(item.get("query", {}).get("type", "tcp")).lower()
+    return transport in {"", "tcp", "raw", "ws", "grpc", "httpupgrade", "http-upgrade"}
+
+
 def verify_records(raw: list[tuple[str, str, dict[str, str]]], sing_box: str,
                    workers: int = 8, max_candidates: int = MAX_CANDIDATES,
                    per_source_limit: int = 200,
-                   allowed_protocols: set[str] | None = None) -> tuple[int, list[dict[str, Any]]]:
+                   allowed_protocols: set[str] | None = None,
+                   measure_details: bool = True) -> tuple[int, list[dict[str, Any]]]:
     """Parse and verify one source family without mixing it with another."""
     candidates: dict[str, dict[str, Any]] = {}
     per_source: dict[str, int] = {}
     for source_name, line, geo_metadata in raw:
-        if per_source.get(source_name, 0) >= per_source_limit:
-            continue
         item = parse_link(line)
         if not item or (allowed_protocols is not None and item["protocol"] not in allowed_protocols):
+            continue
+        if not is_testable_vless(item):
+            continue
+        # Duplicates and unsupported transports must not consume a source's quota.
+        if item["uri"] in candidates or per_source.get(source_name, 0) >= per_source_limit:
             continue
         item["source"] = source_name
         for field in ("country", "countryCode", "city"):
             if geo_metadata.get(field):
                 item[field] = geo_metadata[field]
-        candidates.setdefault(item["uri"], item)
+        candidates[item["uri"]] = item
         per_source[source_name] = per_source.get(source_name, 0) + 1
         if len(candidates) >= max_candidates:
             break
@@ -543,7 +560,7 @@ def verify_records(raw: list[tuple[str, str, dict[str, str]]], sing_box: str,
 
     verified: list[dict[str, Any]] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(test_candidate, item, sing_box) for item in items]
+        futures = [pool.submit(test_candidate, item, sing_box, measure_details) for item in items]
         for future in concurrent.futures.as_completed(futures):
             result = future.result()
             if result:
@@ -571,6 +588,7 @@ def build(config_path: Path, sing_box: str, site_dir: Path = SITE, workers: int 
             max_candidates=MAX_SCANNER_CANDIDATES if prefix else MAX_CANDIDATES,
             per_source_limit=MAX_SCANNER_PER_SOURCE if prefix else 200,
             allowed_protocols={"VLESS"} if prefix == "scanner" else None,
+            measure_details=not bool(prefix),
         )
         totals["candidates"] += candidate_count
         totals["verified"] += len(verified)
@@ -602,7 +620,7 @@ def main() -> None:
     parser.add_argument("--sources", type=Path, default=ROOT / "sources.json")
     parser.add_argument("--sing-box", default=os.environ.get("SING_BOX_BIN", "sing-box"))
     parser.add_argument("--site", type=Path, default=SITE)
-    parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--workers", type=int, default=16)
     args = parser.parse_args()
     build(args.sources, args.sing_box, args.site, max(1, min(args.workers, 12)))
 
