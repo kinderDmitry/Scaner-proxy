@@ -444,9 +444,15 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
         filename = all_name if key == "all" else (f"{prefix}-{key}" if prefix else key)
         lines = subscription_lines(nodes) if key == "all" else [x["uri"] for x in nodes]
         title = "Global Scanner" if prefix else "JSON Upload"
-        body = nl.join([
+        profile_metadata = [
             f"#profile-title: {title}",
             "#profile-update-interval: 1",
+        ]
+        if prefix == "scanner":
+            profile_metadata.append(
+                "#profile-web-page-url: https://kinderdmitry.github.io/Scaner-proxy/scanner.html"
+            )
+        body = nl.join(profile_metadata + [
             "#ping-type: proxy",
             "#subscription-ping-onopen-enabled: 1",
             "#proxy-ping-mode: default",
@@ -467,9 +473,15 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
     for limit in (0, 10, 25, 50, 100, 200, 500):
         selected = all_lines[:1 + limit] if all_lines else []
         title = "Global Scanner" if prefix else "JSON Upload"
-        body = nl.join([
+        profile_metadata = [
             f"#profile-title: {title}",
             "#profile-update-interval: 1",
+        ]
+        if prefix == "scanner":
+            profile_metadata.append(
+                "#profile-web-page-url: https://kinderdmitry.github.io/Scaner-proxy/scanner.html"
+            )
+        body = nl.join(profile_metadata + [
             "#ping-type: proxy",
             "#subscription-ping-onopen-enabled: 1",
             "#proxy-ping-mode: default",
