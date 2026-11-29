@@ -463,9 +463,20 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
         "socks5": [x for x in verified if x["protocol"] == "SOCKS5"],
     }
     all_name = prefix or "all"
+    scanner_limit = 50
+    if prefix == "scanner":
+        settings_file = site_dir.parent / "scanner-settings.json"
+        if settings_file.exists():
+            try:
+                configured = json.loads(settings_file.read_text(encoding="utf-8")).get("limit", 50)
+                scanner_limit = max(1, min(MAX_SCANNER_SUBSCRIPTION_LIMIT, int(configured)))
+            except (OSError, ValueError, TypeError, json.JSONDecodeError):
+                scanner_limit = 50
     for key, nodes in groups.items():
         filename = all_name if key == "all" else (f"{prefix}-{key}" if prefix else key)
         lines = subscription_lines(nodes) if key == "all" else [x["uri"] for x in nodes]
+        if prefix == "scanner" and key == "all":
+            lines = lines[:scanner_limit]
         title = "Global Scanner" if prefix else "JSON Upload"
         profile_metadata = [
             f"#profile-title: {title}",

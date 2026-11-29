@@ -337,6 +337,28 @@ class OutputTests(unittest.TestCase):
             self.assertEqual(data["protocols"]["SOCKS5"], 0)
             self.assertEqual(data["nodes"][0]["latencyMs"], 145)
 
+    def test_scanner_txt_uses_one_global_configured_limit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            site = root / "website"
+            site.mkdir()
+            (root / "scanner-settings.json").write_text('{"limit": 2}', encoding="utf-8")
+            nodes = [
+                {"uri": f"vless://11111111-1111-4111-8111-111111111111@node{i}.example:443?security=tls",
+                 "protocol": "VLESS", "host": f"node{i}.example", "port": 443,
+                 "latencyMs": 10+i, "verified": True}
+                for i in range(5)
+            ]
+            mod.write_outputs(nodes, site, prefix="scanner")
+            stable = (site / "sub" / "scanner.txt").read_text(encoding="utf-8")
+            self.assertEqual(sum(line.startswith("vless://") for line in stable.splitlines()), 2)
+            self.assertIn("Автоподбор", urllib.parse.unquote(stable))
+            (root / "scanner-settings.json").write_text('{"limit": 4}', encoding="utf-8")
+            mod.write_outputs(nodes, site, prefix="scanner")
+            changed = (site / "sub" / "scanner.txt").read_text(encoding="utf-8")
+            self.assertEqual(sum(line.startswith("vless://") for line in changed.splitlines()), 4)
+            self.assertNotEqual(stable, changed)
+
     def test_happ_subscription_variants_preserve_limit_and_are_plain_text(self):
         with tempfile.TemporaryDirectory() as temp:
             site = Path(temp)

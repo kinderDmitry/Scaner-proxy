@@ -9,6 +9,7 @@ on:
       - 'tests/**'
       - 'sources.json'
       - 'incoming/**'
+      - 'scanner-settings.json'
       - '.github/workflows/proxy-catalog.yml'
   schedule:
     - cron: '*/15 * * * *'
