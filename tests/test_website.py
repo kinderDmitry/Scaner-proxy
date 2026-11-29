@@ -120,30 +120,33 @@ class WebsiteScriptTests(unittest.TestCase):
         self.assertIn("group: proxy-catalog-pages", workflow)
         self.assertIn("cancel-in-progress: true", workflow)
 
-    def test_scanner_limit_updates_subscription_url_and_persists(self):
+    def test_scanner_limit_uses_shared_subscription_api_and_persists(self):
         html = (ROOT / "website" / "scanner.html").read_text(encoding="utf-8")
         self.assertIn('type="range"', html)
-        self.assertIn("copySettings", html)
-        self.assertIn("scanner-settings.json", html)
-        self.assertNotIn("github-token", html)
-        self.assertNotIn("saveGlobalLimit", html)
-        self.assertIn("scanner-settings.json", html)
-        self.assertIn("sub/scanner.txt", html)
+        self.assertIn("functions/v1/scanner-subscription", html)
+        self.assertIn("loadGlobalLimit", html)
+        self.assertIn("saveLimit", html)
+        self.assertIn("method:'POST'", html)
+        self.assertIn("mode=settings", html)
         self.assertIn("filtered.slice(0,limit)", html)
-        self.assertIn("addEventListener('input'", html)
-        self.assertNotIn("localStorage.getItem(LIMIT_KEY)", html)
-        self.assertIn("github.com/kinderDmitry/Scaner-proxy/edit/main/scanner-settings.json", html)
+        self.assertIn("addEventListener('change',saveLimit)", html)
+        self.assertNotIn("github-token", html)
+        self.assertNotIn("scanner-settings.json", html)
+        self.assertNotIn("copySettings", html)
+        self.assertNotIn("localStorage", html)
 
-    def test_public_scanner_page_shows_geo_filters_and_own_subscription(self):
+    def test_public_scanner_page_shows_geo_filters_and_stable_subscription(self):
         html = (ROOT / "website" / "scanner.html").read_text(encoding="utf-8")
         self.assertIn("data-scanner.json", html)
-        self.assertIn("new URL('sub/scanner.txt',base)", html)
-        self.assertIn("sub/scanner.txt", html)
+        self.assertIn("const base=new URL('.',location.href),MAX_LIMIT=500,API=", html)
+        self.assertIn("functions/v1/scanner-subscription", html)
+        self.assertIn("$(\'open-sub\').href=API", html)
         self.assertIn("filtered.slice(0,limit)", html)
         self.assertIn("countryCode", html)
         self.assertIn("country", html)
         self.assertIn("city", html)
         self.assertIn("Автоподбор", html)
+
 
 
 if __name__ == "__main__":
