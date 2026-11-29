@@ -123,12 +123,16 @@ class WebsiteScriptTests(unittest.TestCase):
     def test_scanner_limit_updates_subscription_url_and_persists(self):
         html = (ROOT / "website" / "scanner.html").read_text(encoding="utf-8")
         self.assertIn('type="range"', html)
-        self.assertIn("saveGlobalLimit", html)
+        self.assertIn("copySettings", html)
+        self.assertIn("scanner-settings.json", html)
+        self.assertNotIn("github-token", html)
+        self.assertNotIn("saveGlobalLimit", html)
         self.assertIn("scanner-settings.json", html)
         self.assertIn("sub/scanner.txt", html)
         self.assertIn("filtered.slice(0,limit)", html)
         self.assertIn("addEventListener('input'", html)
         self.assertNotIn("localStorage.getItem(LIMIT_KEY)", html)
+        self.assertIn("github.com/kinderDmitry/Scaner-proxy/edit/main/scanner-settings.json", html)
 
     def test_public_scanner_page_shows_geo_filters_and_own_subscription(self):
         html = (ROOT / "website" / "scanner.html").read_text(encoding="utf-8")
