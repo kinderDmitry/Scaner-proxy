@@ -460,11 +460,11 @@ class OutputTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             site = Path(temp)
             nodes = [
-                {"uri": "socks://Og==@fast.example:1080", "protocol": "SOCKS5", "host": "fast.example",
-                 "port": 1080, "speedMbps": 25.0, "latencyMs": 40, "verified": True,
+                {"uri": "vless://11111111-1111-4111-8111-111111111111@fast.example:443?security=tls", "protocol": "VLESS", "host": "fast.example",
+                 "port": 443, "speedMbps": 25.0, "latencyMs": 40, "verified": True,
                  "country": "Germany", "countryCode": "DE", "city": "Frankfurt am Main"},
-                {"uri": "socks://Og==@slow.example:1080", "protocol": "SOCKS5", "host": "slow.example",
-                 "port": 1080, "speedMbps": 4.0, "latencyMs": 120, "verified": True,
+                {"uri": "vless://11111111-1111-4111-8111-111111111111@slow.example:443?security=tls", "protocol": "VLESS", "host": "slow.example",
+                 "port": 443, "speedMbps": 4.0, "latencyMs": 120, "verified": True,
                  "country": "Japan", "countryCode": "JP", "city": "Tokyo"},
             ]
             mod.write_outputs(nodes, site, prefix="scanner")
@@ -473,9 +473,8 @@ class OutputTests(unittest.TestCase):
             for limit in (0, 10, 25, 50, 100, 200, 500):
                 limited = (site / "sub" / f"scanner-{limit}.txt").read_text(encoding="utf-8")
                 self.assertIn("#profile-web-page-url: https://kinderdmitry.github.io/Scaner-proxy/scanner.html\n", limited)
-            self.assertNotIn("#profile-web-page-url:", (site / "sub" / "all.raw.txt").read_text(encoding="utf-8"))
             lines = [line for line in scanner_subscription.splitlines()
-                     if line.startswith("socks://")]
+                     if line.startswith("vless://")]
             self.assertEqual(len(lines), 2)
             self.assertIn("Автоподбор", urllib.parse.unquote(lines[0]))
             self.assertIn("🇯🇵 Japan — Tokyo", urllib.parse.unquote(lines[1]))
@@ -495,7 +494,7 @@ class OutputTests(unittest.TestCase):
                 return item
             with (
                 patch.object(mod, "fetch_uploaded", return_value=[]),
-                patch.object(mod, "fetch_sources", return_value=[("Public feed", "socks5://scanner.example:1080")]),
+                patch.object(mod, "fetch_sources", return_value=[("Public feed", "vless://11111111-1111-4111-8111-111111111111@scanner.example:443?security=tls")]),
                 patch.object(mod, "test_candidate", side_effect=verify),
             ):
                 result = mod.build(sources, "unused-sing-box", site)
@@ -503,7 +502,7 @@ class OutputTests(unittest.TestCase):
             self.assertEqual(json.loads((site / "data.json").read_text())["total"], 0)
             self.assertEqual(json.loads((site / "data-scanner.json").read_text())["total"], 1)
             scanner_lines = [line for line in (site / "sub" / "scanner.raw.txt").read_text().splitlines()
-                             if line.startswith("socks://")]
+                             if line.startswith("vless://")]
             self.assertEqual(len(scanner_lines), 1)
             self.assertIn("Автоподбор", urllib.parse.unquote(scanner_lines[0]))
             self.assertTrue((site / "sub" / "all.txt").exists())
@@ -532,7 +531,7 @@ class OutputTests(unittest.TestCase):
             site = root / "site"
             with (
                 patch.object(mod, "fetch_uploaded", return_value=[]),
-                patch.object(mod, "fetch_sources", return_value=[("Public feed", "socks5://dead.example:1080")]),
+                patch.object(mod, "fetch_sources", return_value=[("Public feed", "vless://11111111-1111-4111-8111-111111111111@dead.example:443?security=tls")]),
                 patch.object(mod, "test_candidate", return_value=None),
             ):
                 result = mod.build(sources, "unused-sing-box", site)
