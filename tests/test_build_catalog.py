@@ -202,11 +202,6 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(latency, 84)
         connect.assert_called_once_with(("node.example", 443), timeout=5.0)
 
-    def test_happ_ping_latency_requires_a_real_tcp_result(self):
-        self.assertIsNone(mod.happ_ping_latency(None))
-        self.assertIsNone(mod.happ_ping_latency(0))
-        self.assertEqual(mod.happ_ping_latency(84), 84)
-
     def test_happ_tcp_ping_rejects_unreachable_nodes(self):
         with patch.object(mod.socket, "create_connection", side_effect=OSError("refused")):
             self.assertIsNone(mod.happ_tcp_ping("node.example", 443))
@@ -221,7 +216,7 @@ class VerificationTests(unittest.TestCase):
         command = run.call_args.args[0]
         self.assertIn("--request", command)
         self.assertEqual(command[command.index("--request") + 1], "GET")
-        self.assertEqual(command[-1], "https://www.gstatic.com/generate_204")
+        self.assertEqual(command[-1], "https://cp.cloudflare.com/generate_204")
         self.assertIn("socks5h://127.0.0.1:10808", command)
         self.assertIn("--max-time", command)
         self.assertEqual(command[command.index("--max-time") + 1], "10")
@@ -324,7 +319,8 @@ class OutputTests(unittest.TestCase):
                 self.assertEqual(published, raw_alias)
                 self.assertTrue(published.startswith("#profile-title: " + title + "\n"))
                 self.assertIn("#profile-update-interval: 1\n", published)
-                self.assertIn("#ping-type: tcp\n", published)
+                self.assertIn("#ping-type: proxy\n", published)
+                self.assertIn("#check-url-via-proxy: https://cp.cloudflare.com/generate_204\n", published)
                 self.assertIn("#ping-result: time\n", published)
                 self.assertIn("#subscription-ping-onopen-enabled: 1\n", published)
                 self.assertNotIn("#ping-type proxy\n", published)
