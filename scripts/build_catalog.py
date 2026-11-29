@@ -536,22 +536,35 @@ def verify_records(raw: list[tuple[str, str, dict[str, str]]], sing_box: str,
     """Parse and verify one source family without mixing it with another."""
     candidates: dict[str, dict[str, Any]] = {}
     per_source: dict[str, int] = {}
-    for source_name, line, geo_metadata in raw:
-        item = parse_link(line)
-        if not item or (allowed_protocols is not None and item["protocol"] not in allowed_protocols):
-            continue
-        if not is_testable_vless(item):
-            continue
-        # Duplicates and unsupported transports must not consume a source's quota.
-        if item["uri"] in candidates or per_source.get(source_name, 0) >= per_source_limit:
-            continue
-        item["source"] = source_name
-        for field in ("country", "countryCode", "city"):
-            if geo_metadata.get(field):
-                item[field] = geo_metadata[field]
-        candidates[item["uri"]] = item
-        per_source[source_name] = per_source.get(source_name, 0) + 1
-        if len(candidates) >= max_candidates:
+    grouped: dict[str, list[tuple[str, str, dict[str, str]]]] = {}
+    for record in raw:
+        grouped.setdefault(record[0], []).append(record)
+
+    # Round-robin source intake prevents the first large feed from filling the
+    # global cap before later sources are even considered.
+    positions = {name: 0 for name in grouped}
+    while len(candidates) < max_candidates:
+        made_progress = False
+        for source_name, records in grouped.items():
+            if per_source.get(source_name, 0) >= per_source_limit:
+                continue
+            while positions[source_name] < len(records):
+                _, line, geo_metadata = records[positions[source_name]]
+                positions[source_name] += 1
+                item = parse_link(line)
+                if not item or (allowed_protocols is not None and item["protocol"] not in allowed_protocols):
+                    continue
+                if not is_testable_vless(item) or item["uri"] in candidates:
+                    continue
+                item["source"] = source_name
+                for field in ("country", "countryCode", "city"):
+                    if geo_metadata.get(field):
+                        item[field] = geo_metadata[field]
+                candidates[item["uri"]] = item
+                per_source[source_name] = per_source.get(source_name, 0) + 1
+                made_progress = True
+                break
+        if not made_progress:
             break
 
     items = list(candidates.values())
