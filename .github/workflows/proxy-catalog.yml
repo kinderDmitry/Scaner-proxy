@@ -11,7 +11,7 @@ on:
       - 'incoming/**'
       - '.github/workflows/proxy-catalog.yml'
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '*/15 * * * *'
   workflow_dispatch:
 
 permissions:
