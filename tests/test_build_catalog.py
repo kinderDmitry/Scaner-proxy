@@ -331,7 +331,7 @@ class OutputTests(unittest.TestCase):
                 for i in range(3)
             ]
             mod.write_outputs(nodes, site, prefix="scanner")
-            for limit in (0, 10, 25, 50, 100, 200, 500):
+            for limit in (1, 2, 3, 10, 25, 50, 100, 200, 500):
                 for name in (f"scanner-{limit}.txt", f"scanner-happ-{limit}.txt"):
                     published = (site / "sub" / name).read_text(encoding="utf-8")
                     self.assertTrue(published.startswith("#profile-title: Global Scanner\n"))
@@ -339,7 +339,7 @@ class OutputTests(unittest.TestCase):
                     self.assertIn("#proxy-ping-mode: default\n", published)
                     self.assertIn("#check-url-via-proxy: https://cp.cloudflare.com/generate_204\n", published)
                     self.assertNotIn("#subscriptions-sort-type: ping\n", published)
-                    self.assertEqual(sum(line.startswith("socks://") for line in published.splitlines()), min(3, limit + 1))
+                    self.assertEqual(sum(line.startswith("socks://") for line in published.splitlines()), min(3, limit))
                     self.assertIn("Автоподбор", urllib.parse.unquote(published))
                     self.assertFalse(published.startswith("I3Byb2ZpbGUt"))
                 encoded = (site / "sub" / f"scanner-{limit}.base64").read_text(encoding="ascii").strip()

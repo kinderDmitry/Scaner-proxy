@@ -11,6 +11,7 @@ MAX_SOURCE_BYTES = 8 * 1024 * 1024
 MAX_CANDIDATES = 1000
 MAX_SCANNER_CANDIDATES = 1200
 MAX_SCANNER_PER_SOURCE = 400
+MAX_SCANNER_SUBSCRIPTION_LIMIT = 500
 MAX_PUBLISHED = 1000
 ALLOWED_SOURCE_HOSTS = {"raw.githubusercontent.com"}
 SUPPORTED = {"vless", "socks", "socks5"}
@@ -501,6 +502,32 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
         (sub / (filename + ".txt")).write_text(body, encoding="utf-8")
         (sub / (filename + ".base64")).write_text(encoded_body, encoding="ascii")
         (sub / (all_name + "-happ-" + str(limit) + ".txt")).write_text(body, encoding="utf-8")
+
+    # The public scanner page offers every integer from 1 to 500. GitHub Pages is
+    # static, so publish one immutable plain-text endpoint per selected count.
+    # The auto-pick server is included in the chosen total, not added on top.
+    if prefix == "scanner":
+        for limit in range(1, MAX_SCANNER_SUBSCRIPTION_LIMIT + 1):
+            selected = all_lines[:limit]
+            profile_metadata = [
+                "#profile-title: Global Scanner",
+                "#profile-update-interval: 1",
+                "#profile-web-page-url: https://kinderdmitry.github.io/Scaner-proxy/scanner.html",
+            ]
+            body = nl.join(profile_metadata + [
+                "#ping-type: proxy",
+                "#subscription-ping-onopen-enabled: 1",
+                "#proxy-ping-mode: default",
+                "#check-url-via-proxy: https://cp.cloudflare.com/generate_204",
+            ] + selected)
+            if selected:
+                body += nl
+            filename = f"{all_name}-{limit}"
+            encoded_body = base64.b64encode(body.encode("utf-8")).decode("ascii") + nl
+            (sub / (filename + ".raw.txt")).write_text(body, encoding="utf-8")
+            (sub / (filename + ".txt")).write_text(body, encoding="utf-8")
+            (sub / (filename + ".base64")).write_text(encoded_body, encoding="ascii")
+            (sub / (all_name + "-happ-" + str(limit) + ".txt")).write_text(body, encoding="utf-8")
 
     payload = {
         "updatedAt": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
