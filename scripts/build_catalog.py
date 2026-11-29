@@ -14,7 +14,7 @@ MAX_SCANNER_PER_SOURCE = 50
 MAX_PUBLISHED = 1000
 ALLOWED_SOURCE_HOSTS = {"raw.githubusercontent.com"}
 SUPPORTED = {"vless", "socks", "socks5"}
-TEST_URL = "https://www.gstatic.com/generate_204"
+TEST_URL = "https://cp.cloudflare.com/generate_204"
 SPEED_URL = "https://speed.cloudflare.com/__down?bytes=262144"
 SERVICE_TESTS = {
     "YouTube": "https://www.youtube.com/generate_204",
@@ -299,29 +299,21 @@ def check_services(local_port: int) -> dict[str, dict[str, Any]]:
 
 
 def happ_via_proxy_get_ping(local_port: int) -> int | None:
-    """Measure HAPP-style Via Proxy GET latency against gstatic generate_204.
-
-    HAPP's Default mode takes the best result from two proxy requests.
-    Each request must complete with HTTP 204 within the configured 10-second timeout.
-    """
+    """Measure HAPP default Via Proxy GET latency through the candidate tunnel."""
     proxy = "socks5h://127.0.0.1:" + str(local_port)
-    measurements: list[int] = []
-    for _ in range(2):
-        try:
-            result = subprocess.run(
-                ["curl", "--silent", "--show-error", "--output", "/dev/null",
-                 "--write-out", "%{http_code} %{time_total}", "--request", "GET",
-                 "--max-time", "10", "--connect-timeout", "10",
-                 "--proxy", proxy, TEST_URL],
-                capture_output=True, text=True, timeout=12)
-            parts = result.stdout.strip().split()
-            if result.returncode != 0 or len(parts) != 2 or parts[0] != "204":
-                continue
-            measurements.append(max(1, round(float(parts[1]) * 1000)))
-        except (OSError, ValueError, subprocess.SubprocessError):
-            continue
-    return min(measurements) if measurements else None
-
+    try:
+        result = subprocess.run(
+            ["curl", "--silent", "--show-error", "--output", "/dev/null",
+             "--write-out", "%{http_code} %{time_total}", "--request", "GET",
+             "--max-time", "10", "--connect-timeout", "10",
+             "--proxy", proxy, TEST_URL],
+            capture_output=True, text=True, timeout=12)
+        parts = result.stdout.strip().split()
+        if result.returncode != 0 or len(parts) != 2 or parts[0] != "204":
+            return None
+        return max(1, round(float(parts[1]) * 1000))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
 
 def with_location_label(uri: str, label: str) -> str:
     parts = urllib.parse.urlsplit(uri)
@@ -429,6 +421,14 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
     sub.mkdir(parents=True, exist_ok=True)
     nl = chr(10)
     prefix = re.sub(r"[^a-z0-9-]", "", prefix.lower()).strip("-")
+    # Publish only nodes with a successful, measured HAPP-style ping.
+    verified = [
+        node for node in verified
+        if node.get("verified") is True
+        and isinstance(node.get("latencyMs"), (int, float))
+        and not isinstance(node.get("latencyMs"), bool)
+        and 0 < node["latencyMs"] <= 10000
+    ]
     verified = sorted(
         verified,
         key=lambda x: (int(x.get("latencyMs") or 2147483647),
