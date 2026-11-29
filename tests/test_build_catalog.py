@@ -141,7 +141,7 @@ class VerificationTests(unittest.TestCase):
         ]
         accepted = mod.parse_link(raw[1][1])
         with patch.object(mod, "test_candidate", return_value=accepted) as verify:
-            count, nodes = mod.verify_records(raw, "sing-box", allowed_protocols={"VLESS"})
+            count, nodes = mod.verify_records(raw, "sing-box", allowed_protocols={"VLESS"}, measure_details=False)
         self.assertEqual(count, 1)
         self.assertEqual([node["protocol"] for node in nodes], ["VLESS"])
         verify.assert_called_once()
@@ -508,7 +508,7 @@ class OutputTests(unittest.TestCase):
             sources = root / "sources.json"
             sources.write_text('{"sources":[]}', encoding="utf-8")
             site = root / "site"
-            def verify(item, _sing_box):
+            def verify(item, _sing_box, _measure_details=True):
                 item.update({"country": "Germany", "countryCode": "DE", "city": "Berlin",
                              "latencyMs": 35, "speedMbps": 12.5, "checkedAt": "2026-11-14T00:00:00+00:00",
                              "services": {}, "verified": True})
@@ -535,7 +535,7 @@ class OutputTests(unittest.TestCase):
         ] + [
             ("feed-b", f"socks5://b{i}.example:1080", {}) for i in range(5)
         ]
-        with patch.object(mod, "test_candidate", side_effect=lambda item, _binary: item):
+        with patch.object(mod, "test_candidate", side_effect=lambda item, _binary, _measure_details=True: item):
             count, verified = mod.verify_records(
                 raw, "unused-sing-box", workers=2, max_candidates=4, per_source_limit=2
             )
