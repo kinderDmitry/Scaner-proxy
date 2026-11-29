@@ -534,14 +534,16 @@ class OutputTests(unittest.TestCase):
             ("feed-a", f"socks5://a{i}.example:1080", {}) for i in range(5)
         ] + [
             ("feed-b", f"socks5://b{i}.example:1080", {}) for i in range(5)
+        ] + [
+            ("feed-c", f"socks5://c{i}.example:1080", {}) for i in range(5)
         ]
         with patch.object(mod, "test_candidate", side_effect=lambda item, _binary, _measure_details=True: item):
             count, verified = mod.verify_records(
-                raw, "unused-sing-box", workers=2, max_candidates=4, per_source_limit=2
+                raw, "unused-sing-box", workers=2, max_candidates=6, per_source_limit=2
             )
-        self.assertEqual(count, 4)
-        self.assertEqual(len(verified), 4)
-        self.assertEqual({item["source"] for item in verified}, {"feed-a", "feed-b"})
+        self.assertEqual(count, 6)
+        self.assertEqual(len(verified), 6)
+        self.assertEqual({item["source"] for item in verified}, {"feed-a", "feed-b", "feed-c"})
 
 
     def test_first_scanner_run_publishes_valid_empty_files_when_no_proxy_passes(self):
