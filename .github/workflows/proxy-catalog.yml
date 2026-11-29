@@ -26,7 +26,7 @@ concurrency:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     environment:
       name: github-pages
       url: \${{ steps.deployment.outputs.page_url }}
@@ -61,7 +61,7 @@ jobs:
         env:
           SING_BOX_BIN: /usr/local/bin/sing-box
           UPLOAD_PRIVATE_KEY_PEM: ${{ secrets.UPLOAD_PRIVATE_KEY_PEM }}
-        run: python scripts/build_catalog.py --workers 8
+        run: python scripts/build_catalog.py --workers 16
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
