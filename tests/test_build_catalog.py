@@ -133,6 +133,20 @@ class GeoTests(unittest.TestCase):
         self.assertEqual(mod.country_flag(""), "❗")
 
 
+    def test_lookup_geo_falls_back_when_primary_provider_fails(self):
+        from urllib.error import URLError
+        address = "8.8.4.4"
+        mod.GEO_CACHE.pop(address, None)
+        response = io.BytesIO(json.dumps({
+            "country_name": "Germany", "country": "DE", "city": "Frankfurt"
+        }).encode("utf-8"))
+        with patch.object(mod.socket, "getaddrinfo", return_value=[(2, 1, 6, "", (address, 0))]), \\
+             patch.object(mod.urllib.request, "urlopen", side_effect=[URLError("provider unavailable"), response]):
+            result = mod.lookup_geo("fallback-geo-test.example")
+        self.assertEqual(result["country"], "Germany")
+        self.assertEqual(result["countryCode"], "DE")
+        self.assertEqual(result["city"], "Frankfurt")
+
 class VerificationTests(unittest.TestCase):
     def test_public_scanner_verification_ignores_socks_and_keeps_only_vless(self):
         raw = [
