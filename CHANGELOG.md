@@ -1,3 +1,14 @@
+## [1.11.3] - 2026-11-29
+
+### Fixed
+- Corrected the HAPP ping directive to the required `#ping-type: proxy` syntax in every generated subscription, including fixed-size variants.
+- Enabled HAPP ping checks when a subscription is opened and sorting by measured ping.
+- Kept server-side verification real: two HTTPS GET requests through the sing-box tunnel must return HTTP 204; the best successful latency is stored for the website catalog.
+
+### Verified
+- Preserved public VLESS discovery alongside SOCKS5; added a regression test proving VLESS-only scanner catalogs are published and counted correctly.
+- Added regression coverage for HAPP ping metadata and automatic ping-on-open behavior.
+
 ## [1.11.2] - 2026-11-14
 
 ### Fixed

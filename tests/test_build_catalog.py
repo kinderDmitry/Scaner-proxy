@@ -229,7 +229,10 @@ class OutputTests(unittest.TestCase):
                 self.assertEqual(published, raw_alias)
                 self.assertTrue(published.startswith("#profile-title: " + title + "\n"))
                 self.assertIn("#profile-update-interval: 1\n", published)
-                self.assertIn("#ping-type proxy\n", published)
+                self.assertIn("#ping-type: proxy\n", published)
+                self.assertIn("#subscription-ping-onopen-enabled: 1\n", published)
+                self.assertIn("#subscriptions-sort-type: ping\n", published)
+                self.assertNotIn("#ping-type proxy\n", published)
                 self.assertIn("#check-url-via-proxy: https://www.gstatic.com/generate_204\n", published)
                 self.assertIn("\nsocks://Og==@proxy.example:1080", published)
                 self.assertNotIn("#subscription-auto-update-enable", published)
@@ -240,6 +243,23 @@ class OutputTests(unittest.TestCase):
                              (site / "sub" / "all.txt").read_text(encoding="utf-8"))
             self.assertEqual((site / "sub" / "scanner-happ.txt").read_text(encoding="utf-8"),
                              (site / "sub" / "scanner.txt").read_text(encoding="utf-8"))
+
+
+    def test_vless_is_published_in_global_scanner_subscription_and_counted(self):
+        with tempfile.TemporaryDirectory() as temp:
+            site = Path(temp)
+            node = {
+                "uri": "vless://11111111-1111-4111-8111-111111111111@vless.example:443?security=tls#DE",
+                "protocol": "VLESS", "host": "vless.example", "port": 443,
+                "latencyMs": 145, "speedMbps": 12.5
+            }
+            mod.write_outputs([node], site, prefix="scanner")
+            published = (site / "sub" / "scanner.txt").read_text(encoding="utf-8")
+            data = json.loads((site / "data-scanner.json").read_text(encoding="utf-8"))
+            self.assertIn("vless://", published)
+            self.assertEqual(data["protocols"]["VLESS"], 1)
+            self.assertEqual(data["protocols"]["SOCKS5"], 0)
+            self.assertEqual(data["nodes"][0]["latencyMs"], 145)
 
     def test_happ_subscription_variants_preserve_limit_and_are_plain_text(self):
         with tempfile.TemporaryDirectory() as temp:

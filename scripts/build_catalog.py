@@ -447,7 +447,9 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
         body = nl.join([
             f"#profile-title: {title}",
             "#profile-update-interval: 1",
-            "#ping-type proxy",
+            "#ping-type: proxy",
+            "#subscription-ping-onopen-enabled: 1",
+            "#subscriptions-sort-type: ping",
             f"#check-url-via-proxy: {TEST_URL}",
         ] + lines)
         if lines:
@@ -468,7 +470,9 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
         body = nl.join([
             f"#profile-title: {title}",
             "#profile-update-interval: 1",
-            "#ping-type proxy",
+            "#ping-type: proxy",
+            "#subscription-ping-onopen-enabled: 1",
+            "#subscriptions-sort-type: ping",
             f"#check-url-via-proxy: {TEST_URL}",
         ] + selected)
         if selected:
