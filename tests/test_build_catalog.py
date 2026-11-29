@@ -280,6 +280,7 @@ class OutputTests(unittest.TestCase):
             self.assertEqual(data["total"], 1)
             self.assertEqual(data["protocols"]["SOCKS5"], 1)
             self.assertEqual(data["nodes"][0]["services"]["YouTube"]["ok"], True)
+            self.assertIs(data["nodes"][0]["verified"], True)
             self.assertIn("Instagram", data["nodes"][0]["services"])
 
     def test_write_outputs_excludes_nodes_without_a_real_positive_ping(self):
