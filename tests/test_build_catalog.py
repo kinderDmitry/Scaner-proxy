@@ -140,8 +140,10 @@ class GeoTests(unittest.TestCase):
         response = io.BytesIO(json.dumps({
             "country_name": "Germany", "country": "DE", "city": "Frankfurt"
         }).encode("utf-8"))
-        with patch.object(mod.socket, "getaddrinfo", return_value=[(2, 1, 6, "", (address, 0))]), \\
-             patch.object(mod.urllib.request, "urlopen", side_effect=[URLError("provider unavailable"), response]):
+        with (
+            patch.object(mod.socket, "getaddrinfo", return_value=[(2, 1, 6, "", (address, 0))]),
+            patch.object(mod.urllib.request, "urlopen", side_effect=[URLError("provider unavailable"), response]),
+        ):
             result = mod.lookup_geo("fallback-geo-test.example")
         self.assertEqual(result["country"], "Germany")
         self.assertEqual(result["countryCode"], "DE")
