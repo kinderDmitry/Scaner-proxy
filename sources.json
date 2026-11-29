@@ -15,6 +15,18 @@
     {
       "name": "Maximilian Feix public global proxy feed",
       "url": "https://raw.githubusercontent.com/maximilianfeix/free-proxy-list/main/all.txt"
+    },
+    {
+      "name": "VLESS Collector · Xray tested",
+      "url": "https://raw.githubusercontent.com/mehrtat/vless-collector/main/vless.txt"
+    },
+    {
+      "name": "Azatabd VLESS feed",
+      "url": "https://raw.githubusercontent.com/azatabd/v2ray_fetch/main/vless.txt"
+    },
+    {
+      "name": "Imnocrew top VLESS feed",
+      "url": "https://raw.githubusercontent.com/imnocrew/vpn-configs/master/top100-vless.txt"
     }
   ]
 }
