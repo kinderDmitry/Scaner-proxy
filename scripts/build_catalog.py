@@ -317,6 +317,13 @@ def check_services(local_port: int) -> dict[str, dict[str, Any]]:
 
 
 
+def happ_ping_latency(tcp_latency_ms: int | None) -> int | None:
+    """Return a usable HAPP TCP ping, rejecting nodes that HAPP will show as unavailable."""
+    if isinstance(tcp_latency_ms, bool) or not isinstance(tcp_latency_ms, int) or tcp_latency_ms <= 0:
+        return None
+    return tcp_latency_ms
+
+
 def happ_tcp_ping(host: str, port: int, timeout: float = 5.0) -> int | None:
     """Measure the same direct TCP connect latency used by HAPP's TCP ping."""
     started = time.perf_counter()
@@ -384,7 +391,9 @@ def test_candidate(item: dict[str, Any], sing_box: str, measure_details: bool = 
                 if tunnel_latency_ms is None:
                     return None
                 # Keep direct TCP as diagnostic metadata only.
-                tcp_latency_ms = happ_tcp_ping(item["host"], item["port"])
+                tcp_latency_ms = happ_ping_latency(happ_tcp_ping(item["host"], item["port"]))
+                if tcp_latency_ms is None:
+                    return None
                 speed_mbps = 0.0
                 services: dict[str, dict[str, Any]] = {}
                 # Public scanner mode mirrors HAPP's actual Ping test: one GET through
@@ -404,7 +413,9 @@ def test_candidate(item: dict[str, Any], sing_box: str, measure_details: bool = 
                         item[field] = resolved_geo[field]
                 item["name"] = location_label(item)
                 item["uri"] = with_location_label(item["uri"], item["name"])
-                item["latencyMs"] = tunnel_latency_ms
+                # HAPP is explicitly instructed to use TCP ping, so publish that
+                # same on-device measurement as the primary latency value.
+                item["latencyMs"] = tcp_latency_ms
                 item["tcpLatencyMs"] = tcp_latency_ms
                 item["tunnelLatencyMs"] = tunnel_latency_ms
                 item["speedMbps"] = speed_mbps
@@ -505,6 +516,7 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
                 "#profile-web-page-url: https://kinderdmitry.github.io/Scaner-proxy/scanner.html"
             )
         body = nl.join(profile_metadata + [
+            "#ping-type: tcp",
             "#ping-result: time",
             "#subscription-ping-onopen-enabled: 1",
         ] + lines)
@@ -557,6 +569,7 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
                 "#profile-web-page-url: https://kinderdmitry.github.io/Scaner-proxy/scanner.html",
             ]
             body = nl.join(profile_metadata + [
+                "#ping-type: tcp",
                 "#ping-result: time",
                 "#subscription-ping-onopen-enabled: 1",
             ] + selected)
