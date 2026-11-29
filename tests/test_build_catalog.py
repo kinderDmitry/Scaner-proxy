@@ -202,6 +202,11 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(latency, 84)
         connect.assert_called_once_with(("node.example", 443), timeout=5.0)
 
+    def test_happ_ping_latency_requires_a_real_tcp_result(self):
+        self.assertIsNone(mod.happ_ping_latency(None))
+        self.assertIsNone(mod.happ_ping_latency(0))
+        self.assertEqual(mod.happ_ping_latency(84), 84)
+
     def test_happ_tcp_ping_rejects_unreachable_nodes(self):
         with patch.object(mod.socket, "create_connection", side_effect=OSError("refused")):
             self.assertIsNone(mod.happ_tcp_ping("node.example", 443))
@@ -319,7 +324,7 @@ class OutputTests(unittest.TestCase):
                 self.assertEqual(published, raw_alias)
                 self.assertTrue(published.startswith("#profile-title: " + title + "\n"))
                 self.assertIn("#profile-update-interval: 1\n", published)
-                self.assertNotIn("#ping-type: tcp\n", published)
+                self.assertIn("#ping-type: tcp\n", published)
                 self.assertIn("#ping-result: time\n", published)
                 self.assertIn("#subscription-ping-onopen-enabled: 1\n", published)
                 self.assertNotIn("#ping-type proxy\n", published)
@@ -389,7 +394,7 @@ class OutputTests(unittest.TestCase):
                 for name in (f"scanner-{limit}.txt", f"scanner-happ-{limit}.txt"):
                     published = (site / "sub" / name).read_text(encoding="utf-8")
                     self.assertTrue(published.startswith("#profile-title: Global Scanner\n"))
-                    self.assertNotIn("#ping-type: tcp\n", published)
+                    self.assertIn("#ping-type: tcp\n", published)
                     self.assertIn("#ping-result: time\n", published)
                     self.assertIn("#subscription-ping-onopen-enabled: 1\n", published)
                     self.assertNotIn("#proxy-ping-mode: default\n", published)
