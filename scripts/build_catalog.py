@@ -511,10 +511,8 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
                 "#profile-web-page-url: https://kinderdmitry.github.io/Scaner-proxy/scanner.html",
             ]
             body = nl.join(profile_metadata + [
-                "#ping-type: proxy",
+                "#ping-type: tcp",
                 "#subscription-ping-onopen-enabled: 1",
-                "#proxy-ping-mode: default",
-                "#check-url-via-proxy: https://cp.cloudflare.com/generate_204",
             ] + selected)
             if selected:
                 body += nl
