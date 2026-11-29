@@ -115,6 +115,11 @@ class WebsiteScriptTests(unittest.TestCase):
         self.assertIn("latencyMs", html)
         self.assertIn("toLowerCase()", html)
 
+    def test_catalog_workflow_cancels_stale_deploys_when_new_commit_arrives(self):
+        workflow = (ROOT / ".github" / "workflows" / "proxy-catalog.yml").read_text(encoding="utf-8")
+        self.assertIn("group: proxy-catalog-pages", workflow)
+        self.assertIn("cancel-in-progress: true", workflow)
+
     def test_scanner_limit_updates_subscription_url_and_persists(self):
         html = (ROOT / "website" / "scanner.html").read_text(encoding="utf-8")
         self.assertIn('type="range"', html)
