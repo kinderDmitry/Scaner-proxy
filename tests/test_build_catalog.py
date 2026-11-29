@@ -468,7 +468,13 @@ class OutputTests(unittest.TestCase):
                  "country": "Japan", "countryCode": "JP", "city": "Tokyo"},
             ]
             mod.write_outputs(nodes, site, prefix="scanner")
-            lines = [line for line in (site / "sub" / "scanner.raw.txt").read_text().splitlines()
+            scanner_subscription = (site / "sub" / "scanner.raw.txt").read_text(encoding="utf-8")
+            self.assertIn("#profile-web-page-url: https://kinderdmitry.github.io/Scaner-proxy/scanner.html\\n", scanner_subscription)
+            for limit in (0, 10, 25, 50, 100, 200, 500):
+                limited = (site / "sub" / f"scanner-{limit}.txt").read_text(encoding="utf-8")
+                self.assertIn("#profile-web-page-url: https://kinderdmitry.github.io/Scaner-proxy/scanner.html\\n", limited)
+            self.assertNotIn("#profile-web-page-url:", (site / "sub" / "all.raw.txt").read_text(encoding="utf-8"))
+            lines = [line for line in scanner_subscription.splitlines()
                      if line.startswith("socks://")]
             self.assertEqual(len(lines), 2)
             self.assertIn("Автоподбор", urllib.parse.unquote(lines[0]))
