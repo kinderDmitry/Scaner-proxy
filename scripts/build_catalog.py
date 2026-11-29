@@ -505,8 +505,6 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
         body = nl.join(profile_metadata + [
             "#ping-type proxy",
             "#check-url-via-proxy: https://cp.cloudflare.com/generate_204",
-            "#ping-type proxy",
-            "#check-url-via-proxy: https://cp.cloudflare.com/generate_204",
             "#ping-result: time",
             "#subscription-ping-onopen-enabled: 1",
         ] + lines)
@@ -563,9 +561,7 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
             body = nl.join(profile_metadata + [
                 "#ping-type proxy",
                 "#check-url-via-proxy: https://cp.cloudflare.com/generate_204",
-                "#ping-type proxy",
-            "#check-url-via-proxy: https://cp.cloudflare.com/generate_204",
-            "#ping-result: time",
+                "#ping-result: time",
                 "#subscription-ping-onopen-enabled: 1",
             ] + selected)
             if selected:
