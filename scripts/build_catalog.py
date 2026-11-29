@@ -503,7 +503,9 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
                 "#profile-web-page-url: https://kinderdmitry.github.io/Scaner-proxy/scanner.html"
             )
         body = nl.join(profile_metadata + [
-            "#ping-type: proxy",
+            "#ping-type proxy",
+            "#check-url-via-proxy: https://cp.cloudflare.com/generate_204",
+            "#ping-type proxy",
             "#check-url-via-proxy: https://cp.cloudflare.com/generate_204",
             "#ping-result: time",
             "#subscription-ping-onopen-enabled: 1",
@@ -532,6 +534,8 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
                 "#profile-web-page-url: https://kinderdmitry.github.io/Scaner-proxy/scanner.html"
             )
         body = nl.join(profile_metadata + [
+            "#ping-type proxy",
+            "#check-url-via-proxy: https://cp.cloudflare.com/generate_204",
             "#ping-result: time",
             "#subscription-ping-onopen-enabled: 1",
         ] + selected)
@@ -557,9 +561,11 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
                 "#profile-web-page-url: https://kinderdmitry.github.io/Scaner-proxy/scanner.html",
             ]
             body = nl.join(profile_metadata + [
-                "#ping-type: proxy",
+                "#ping-type proxy",
                 "#check-url-via-proxy: https://cp.cloudflare.com/generate_204",
-                "#ping-result: time",
+                "#ping-type proxy",
+            "#check-url-via-proxy: https://cp.cloudflare.com/generate_204",
+            "#ping-result: time",
                 "#subscription-ping-onopen-enabled: 1",
             ] + selected)
             if selected:
