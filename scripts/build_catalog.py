@@ -576,7 +576,7 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
         "verification": "Каждая запись прошла HTTPS-запрос через sing-box; не прошедшие проверку исключены.",
         "nodes": [{
             k: x.get(k) for k in (
-                "protocol", "host", "port", "name", "uri", "checkedAt", "test",
+                "protocol", "host", "port", "name", "uri", "checkedAt", "test", "verified",
                 "country", "countryCode", "city", "latencyMs", "speedMbps", "services", "source"
             )
         } for x in verified],
