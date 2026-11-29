@@ -246,8 +246,8 @@ def lookup_geo(host: str) -> dict[str, str]:
                     break
             except (OSError, ValueError, KeyError, json.JSONDecodeError):
                 continue
-        country = str(geo_data.get("country") or geo_data.get("country_name") or "").strip()
-        code = str(geo_data.get("country_code") or geo_data.get("country") or "").strip().upper()
+        country = str(geo_data.get("country_name") or geo_data.get("country") or "").strip()
+        code = str(geo_data.get("country") if geo_data.get("country_name") else geo_data.get("country_code") or "").strip().upper()
         city = str(geo_data.get("city") or "").strip() if country else ""
         name = country_flag(code) + (" " + country if country else "")
         if city:
