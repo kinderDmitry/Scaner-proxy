@@ -200,7 +200,7 @@ class VerificationTests(unittest.TestCase):
         command = run.call_args.args[0]
         self.assertIn("--request", command)
         self.assertEqual(command[command.index("--request") + 1], "GET")
-        self.assertEqual(command[-1], "https://cp.cloudflare.com/generate_204")
+        self.assertEqual(command[-1], "https://www.gstatic.com/generate_204")
         self.assertIn("socks5h://127.0.0.1:10808", command)
         self.assertIn("--max-time", command)
         self.assertEqual(command[command.index("--max-time") + 1], "10")
@@ -302,7 +302,7 @@ class OutputTests(unittest.TestCase):
                 self.assertEqual(published, raw_alias)
                 self.assertTrue(published.startswith("#profile-title: " + title + "\n"))
                 self.assertIn("#profile-update-interval: 1\n", published)
-                self.assertIn("#ping-type: tcp\n", published)
+                self.assertNotIn("#ping-type: tcp\n", published)
                 self.assertIn("#ping-result: time\n", published)
                 self.assertIn("#subscription-ping-onopen-enabled: 1\n", published)
                 self.assertNotIn("#ping-type proxy\n", published)

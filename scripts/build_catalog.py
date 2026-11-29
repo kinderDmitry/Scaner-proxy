@@ -15,7 +15,7 @@ MAX_SCANNER_SUBSCRIPTION_LIMIT = 500
 MAX_PUBLISHED = 1000
 ALLOWED_SOURCE_HOSTS = {"raw.githubusercontent.com"}
 SUPPORTED = {"vless", "socks", "socks5"}
-TEST_URL = "https://cp.cloudflare.com/generate_204"
+TEST_URL = "https://www.gstatic.com/generate_204"
 SPEED_URL = "https://speed.cloudflare.com/__down?bytes=262144"
 SERVICE_TESTS = {
     "YouTube": "https://www.youtube.com/generate_204",
@@ -360,15 +360,13 @@ def test_candidate(item: dict[str, Any], sing_box: str, measure_details: bool = 
                         time.sleep(0.08)
                 if not ready:
                     return None
-                # HAPP TCP ping connects directly to the node's host:port.
-                # Measure that exact operation; the separate tunneled GET below only
-                # verifies that the proxy itself can carry real HTTPS traffic.
-                latency_ms = happ_tcp_ping(item["host"], item["port"])
-                if latency_ms is None:
-                    return None
+                # Match HAPP's selected mode: via Proxy GET to Google's 204 URL.
+                # This is the latency HAPP displays in the selected mode.
                 tunnel_latency_ms = happ_via_proxy_get_ping(local_port)
                 if tunnel_latency_ms is None:
                     return None
+                # Keep direct TCP as diagnostic metadata only.
+                tcp_latency_ms = happ_tcp_ping(item["host"], item["port"])
                 speed_mbps = 0.0
                 services: dict[str, dict[str, Any]] = {}
                 # Public scanner mode mirrors HAPP's actual Ping test: one GET through
@@ -388,13 +386,14 @@ def test_candidate(item: dict[str, Any], sing_box: str, measure_details: bool = 
                         item[field] = resolved_geo[field]
                 item["name"] = location_label(item)
                 item["uri"] = with_location_label(item["uri"], item["name"])
-                item["latencyMs"] = latency_ms
+                item["latencyMs"] = tunnel_latency_ms
+                item["tcpLatencyMs"] = tcp_latency_ms
                 item["tunnelLatencyMs"] = tunnel_latency_ms
                 item["speedMbps"] = speed_mbps
                 item["services"] = services
                 item["verified"] = True
                 item["checkedAt"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
-                item["test"] = "TCP ping + HTTPS 204 через туннель"
+                item["test"] = "HAPP via Proxy GET: Google generate_204 HTTP 204"
                 return item
             finally:
                 process.terminate()
@@ -477,7 +476,6 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
                 "#profile-web-page-url: https://kinderdmitry.github.io/Scaner-proxy/scanner.html"
             )
         body = nl.join(profile_metadata + [
-            "#ping-type: tcp",
             "#ping-result: time",
             "#subscription-ping-onopen-enabled: 1",
         ] + lines)
