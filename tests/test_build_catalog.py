@@ -177,6 +177,19 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(mod.MAX_SCANNER_CANDIDATES, 1200)
         self.assertEqual(mod.MAX_SCANNER_PER_SOURCE, 400)
 
+    def test_happ_tcp_ping_measures_direct_tcp_connect_latency(self):
+        from unittest.mock import MagicMock
+        clock = iter((10.0, 10.084))
+        with patch.object(mod.time, "perf_counter", side_effect=lambda: next(clock)), \
+             patch.object(mod.socket, "create_connection", return_value=MagicMock()) as connect:
+            latency = mod.happ_tcp_ping("node.example", 443)
+        self.assertEqual(latency, 84)
+        connect.assert_called_once_with(("node.example", 443), timeout=5.0)
+
+    def test_happ_tcp_ping_rejects_unreachable_nodes(self):
+        with patch.object(mod.socket, "create_connection", side_effect=OSError("refused")):
+            self.assertIsNone(mod.happ_tcp_ping("node.example", 443))
+
     def test_happ_via_proxy_get_ping_matches_default_get_mode(self):
         from types import SimpleNamespace
         response = SimpleNamespace(returncode=0, stdout="204 0.110000")
@@ -290,6 +303,7 @@ class OutputTests(unittest.TestCase):
                 self.assertTrue(published.startswith("#profile-title: " + title + "\n"))
                 self.assertIn("#profile-update-interval: 1\n", published)
                 self.assertIn("#ping-type: tcp\n", published)
+                self.assertIn("#ping-result: time\n", published)
                 self.assertIn("#subscription-ping-onopen-enabled: 1\n", published)
                 self.assertNotIn("#ping-type proxy\n", published)
                 self.assertNotIn("#ping-type: proxy\n", published)
@@ -337,6 +351,8 @@ class OutputTests(unittest.TestCase):
                     published = (site / "sub" / name).read_text(encoding="utf-8")
                     self.assertTrue(published.startswith("#profile-title: Global Scanner\n"))
                     self.assertIn("#ping-type: tcp\n", published)
+                    self.assertIn("#ping-result: time\n", published)
+                    self.assertIn("#subscription-ping-onopen-enabled: 1\n", published)
                     self.assertNotIn("#proxy-ping-mode: default\n", published)
                     self.assertNotIn("#check-url-via-proxy: https://cp.cloudflare.com/generate_204\n", published)
                     self.assertNotIn("#subscriptions-sort-type: ping\n", published)

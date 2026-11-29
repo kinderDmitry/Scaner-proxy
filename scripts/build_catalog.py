@@ -299,8 +299,19 @@ def check_services(local_port: int) -> dict[str, dict[str, Any]]:
 
 
 
+def happ_tcp_ping(host: str, port: int, timeout: float = 5.0) -> int | None:
+    """Measure the same direct TCP connect latency used by HAPP's TCP ping."""
+    started = time.perf_counter()
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            pass
+        return max(1, round((time.perf_counter() - started) * 1000))
+    except (OSError, ValueError):
+        return None
+
+
 def happ_via_proxy_get_ping(local_port: int) -> int | None:
-    """Measure HAPP default Via Proxy GET latency through the candidate tunnel."""
+    """Verify that HTTPS GET through the candidate tunnel returns HTTP 204."""
     proxy = "socks5h://127.0.0.1:" + str(local_port)
     try:
         result = subprocess.run(
@@ -349,8 +360,14 @@ def test_candidate(item: dict[str, Any], sing_box: str, measure_details: bool = 
                         time.sleep(0.08)
                 if not ready:
                     return None
-                latency_ms = happ_via_proxy_get_ping(local_port)
+                # HAPP TCP ping connects directly to the node's host:port.
+                # Measure that exact operation; the separate tunneled GET below only
+                # verifies that the proxy itself can carry real HTTPS traffic.
+                latency_ms = happ_tcp_ping(item["host"], item["port"])
                 if latency_ms is None:
+                    return None
+                tunnel_latency_ms = happ_via_proxy_get_ping(local_port)
+                if tunnel_latency_ms is None:
                     return None
                 speed_mbps = 0.0
                 services: dict[str, dict[str, Any]] = {}
@@ -372,11 +389,12 @@ def test_candidate(item: dict[str, Any], sing_box: str, measure_details: bool = 
                 item["name"] = location_label(item)
                 item["uri"] = with_location_label(item["uri"], item["name"])
                 item["latencyMs"] = latency_ms
+                item["tunnelLatencyMs"] = tunnel_latency_ms
                 item["speedMbps"] = speed_mbps
                 item["services"] = services
                 item["verified"] = True
                 item["checkedAt"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
-                item["test"] = "HTTPS 204 через туннель"
+                item["test"] = "TCP ping + HTTPS 204 через туннель"
                 return item
             finally:
                 process.terminate()
@@ -460,6 +478,7 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
             )
         body = nl.join(profile_metadata + [
             "#ping-type: tcp",
+            "#ping-result: time",
             "#subscription-ping-onopen-enabled: 1",
         ] + lines)
         if lines:
@@ -487,6 +506,7 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
             )
         body = nl.join(profile_metadata + [
             "#ping-type: tcp",
+            "#ping-result: time",
             "#subscription-ping-onopen-enabled: 1",
         ] + selected)
         if selected:
@@ -512,6 +532,7 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
             ]
             body = nl.join(profile_metadata + [
                 "#ping-type: tcp",
+                "#ping-result: time",
                 "#subscription-ping-onopen-enabled: 1",
             ] + selected)
             if selected:
