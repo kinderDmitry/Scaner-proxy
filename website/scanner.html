@@ -14,7 +14,7 @@ button,input,select{font:inherit}.wrap{width:min(1120px,calc(100% - 32px));margi
 </head>
 <body><main class="wrap">
 <header class="top"><div class="logo" aria-hidden="true">⌁</div><div class="brand"><strong>SCANER PROXY X</strong><small>GLOBAL PUBLIC SCANNER</small></div><div class="live">● АВТООБНОВЛЕНИЕ · 1 СЕК</div></header>
-<section class="hero"><div class="eyebrow">ГЛОБАЛЬНЫЙ ПОИСК · ОТКРЫТЫЕ ИСТОЧНИКИ</div><h1>Публичные узлы со всего мира.</h1><p>Сканер собирает конфигурации из опубликованных интернет-лент, проверяет реальный HTTPS-туннель, измеряет задержку и скорость, определяет страну и город. Произвольные чужие IP-диапазоны без разрешения не сканируются.</p></section>
+<section class="hero"><div class="eyebrow">ГЛОБАЛЬНЫЙ ПОИСК · ОТКРЫТЫЕ ИСТОЧНИКИ</div><h1>Публичные узлы со всего мира.</h1><p>Сканер собирает конфигурации из опубликованных интернет-лент, проверяет каждый узел методом HAPP Via Proxy GET через sing-box, измеряет время до HTTP 204 и публикует только серверы с успешным Ping. Узлы без измеренной задержки исключаются. Произвольные чужие IP-диапазоны без разрешения не сканируются.</p></section>
 <section class="stats"><div class="stat"><label>Рабочих узлов</label><strong class="cyan" id="total">—</strong></div><div class="stat"><label>VLESS</label><strong id="vless">—</strong></div><div class="stat"><label>SOCKS5</label><strong id="socks">—</strong></div></section>
 <section class="panel subbox"><h2>Отдельная подписка HAPP · только результаты сканера</h2><div class="muted" style="font-size:12px">Первым всегда идёт ⚡ Автоподбор самого быстрого проверенного узла. Следующие конфигурации подписываются флагом, страной и городом.</div>
 <div class="toolbar"><label for="limit" class="muted" style="align-self:center;font-size:12px">Показывать на сайте:</label><select id="limit" class="select"><option value="all">Все рабочие</option><option value="50">50 узлов</option><option value="100">100 узлов</option><option value="200">200 узлов</option><option value="500">500 узлов</option></select></div>
@@ -23,7 +23,7 @@ button,input,select{font:inherit}.wrap{width:min(1120px,calc(100% - 32px));margi
 <div class="node-foot"><h2 style="font-size:15px;margin:0">Найденные и проверенные узлы</h2><span id="count" class="cyan" style="font-size:12px;font-weight:850">Загрузка…</span></div>
 <section id="nodes" class="node-list" aria-live="polite" style="margin-top:11px"><div class="state panel">Загружаем результаты глобального сканера…</div></section>
 <div id="updated" class="foot">Ожидаем данные сканера</div>
-<aside class="notice">⚠️ Публичные прокси принадлежат третьим лицам. Не используй их для банков, паролей и чувствительных данных. Проверка подтверждает доступность HTTPS-туннеля в момент теста, но не гарантирует приватность или дальнейшую стабильность.</aside>
+<aside class="notice">⚠️ Публичные прокси принадлежат третьим лицам. Не используй их для банков, паролей и чувствительных данных. Ping сайта измеряется на сервере GitHub Actions и может отличаться от результата HAPP на телефоне из-за другого интернет-маршрута. В подписку попадают только узлы, прошедшие GET-проверку HTTP 204 в момент сканирования.</aside>
 <footer class="foot">SCANER PROXY X · ИСТОЧНИКИ: ПУБЛИЧНЫЕ ЛЕНТЫ · ПРОВЕРКА ПРИ ПУБЛИКАЦИИ</footer>
 </main>
 <script>

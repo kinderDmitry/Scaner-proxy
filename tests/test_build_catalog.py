@@ -284,7 +284,7 @@ class OutputTests(unittest.TestCase):
             site = Path(temp)
             nodes = [
                 {"uri": f"socks://Og==@node{i}.example:1080#node{i}", "protocol": "SOCKS5",
-                 "host": f"node{i}.example", "port": 1080, "speedMbps": 20-i, "latencyMs": 20+i, "verified": True}
+                 "host": f"node{i}.example", "port": 1080, "speedMbps": 20-i, "latencyMs": 20+i, "verified": True, "verified": True}
                 for i in range(3)
             ]
             mod.write_outputs(nodes, site, prefix="scanner")
@@ -377,7 +377,7 @@ class OutputTests(unittest.TestCase):
             site = Path(temp)
             nodes = [
                 {"uri": f"socks://node{i}.example:1080", "protocol": "SOCKS5", "host": f"node{i}.example",
-                 "port": 1080, "speedMbps": float(100-i), "latencyMs": 20+i,
+                 "port": 1080, "speedMbps": float(100-i), "latencyMs": 20+i, "verified": True,
                  "country": "Germany", "countryCode": "DE", "city": f"City{i}"}
                 for i in range(30)
             ]
