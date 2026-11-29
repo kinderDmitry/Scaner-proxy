@@ -223,14 +223,32 @@ def lookup_geo(host: str) -> dict[str, str]:
             cached = GEO_CACHE.get(address)
         if cached:
             return cached
-        request = urllib.request.Request(
-            "https://ipwho.is/" + urllib.parse.quote(address) + "?fields=success,country,country_code,city",
-            headers={"User-Agent": "ScanerProxyCatalog/1.0"})
-        with urllib.request.urlopen(request, timeout=4) as response:
-            data = json.loads(response.read(32768).decode("utf-8"))
-        country = str(data.get("country") or "").strip() if data.get("success") else ""
-        code = str(data.get("country_code") or "").strip().upper() if country else ""
-        city = str(data.get("city") or "").strip() if country else ""
+        # Use independent geolocation providers. A single provider outage or rate
+        # limit must not silently erase country metadata for every verified node.
+        geo_data: dict[str, Any] = {}
+        providers = (
+            ("https://ipwho.is/" + urllib.parse.quote(address) + "?fields=success,country,country_code,city",
+             "country", "country_code", "success"),
+            ("https://ipapi.co/" + urllib.parse.quote(address) + "/json/",
+             "country_name", "country", None),
+        )
+        for url, country_key, code_key, success_key in providers:
+            try:
+                request = urllib.request.Request(url, headers={"User-Agent": "ScanerProxyCatalog/1.0"})
+                with urllib.request.urlopen(request, timeout=4) as response:
+                    candidate = json.loads(response.read(32768).decode("utf-8"))
+                if success_key is not None and candidate.get(success_key) is not True:
+                    continue
+                country_value = str(candidate.get(country_key) or "").strip()
+                code_value = str(candidate.get(code_key) or "").strip().upper()
+                if country_value and re.fullmatch(r"[A-Z]{2}", code_value):
+                    geo_data = candidate
+                    break
+            except (OSError, ValueError, KeyError, json.JSONDecodeError):
+                continue
+        country = str(geo_data.get("country") or geo_data.get("country_name") or "").strip()
+        code = str(geo_data.get("country_code") or geo_data.get("country") or "").strip().upper()
+        city = str(geo_data.get("city") or "").strip() if country else ""
         name = country_flag(code) + (" " + country if country else "")
         if city:
             name += " · " + city
