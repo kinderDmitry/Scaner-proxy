@@ -350,7 +350,7 @@ class OutputTests(unittest.TestCase):
                 for name in (f"scanner-{limit}.txt", f"scanner-happ-{limit}.txt"):
                     published = (site / "sub" / name).read_text(encoding="utf-8")
                     self.assertTrue(published.startswith("#profile-title: Global Scanner\n"))
-                    self.assertIn("#ping-type: tcp\n", published)
+                    self.assertNotIn("#ping-type: tcp\n", published)
                     self.assertIn("#ping-result: time\n", published)
                     self.assertIn("#subscription-ping-onopen-enabled: 1\n", published)
                     self.assertNotIn("#proxy-ping-mode: default\n", published)
