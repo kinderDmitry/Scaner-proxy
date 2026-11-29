@@ -134,33 +134,28 @@ class GeoTests(unittest.TestCase):
 
 
 class VerificationTests(unittest.TestCase):
-    def test_happ_via_proxy_get_ping_uses_two_gstatic_get_requests_and_best_latency(self):
+    def test_happ_via_proxy_get_ping_matches_default_get_mode(self):
         from types import SimpleNamespace
-        responses = [
-            SimpleNamespace(returncode=0, stdout="204 0.240000"),
-            SimpleNamespace(returncode=0, stdout="204 0.110000"),
-        ]
-        with patch.object(mod.subprocess, "run", side_effect=responses) as run:
+        response = SimpleNamespace(returncode=0, stdout="204 0.110000")
+        with patch.object(mod.subprocess, "run", return_value=response) as run:
             latency = mod.happ_via_proxy_get_ping(10808)
         self.assertEqual(latency, 110)
-        self.assertEqual(run.call_count, 2)
-        for call in run.call_args_list:
-            command = call.args[0]
-            self.assertIn("--request", command)
-            self.assertEqual(command[command.index("--request") + 1], "GET")
-            self.assertIn(mod.TEST_URL, command)
-            self.assertIn("--max-time", command)
-            self.assertEqual(command[command.index("--max-time") + 1], "10")
-
+        run.assert_called_once()
+        command = run.call_args.args[0]
+        self.assertIn("--request", command)
+        self.assertEqual(command[command.index("--request") + 1], "GET")
+        self.assertEqual(command[-1], "https://cp.cloudflare.com/generate_204")
+        self.assertIn("socks5h://127.0.0.1:10808", command)
+        self.assertIn("--max-time", command)
+        self.assertEqual(command[command.index("--max-time") + 1], "10")
     def test_happ_via_proxy_get_ping_rejects_non_204_response(self):
         from types import SimpleNamespace
-        responses = [
+        for response in (
             SimpleNamespace(returncode=0, stdout="200 0.050000"),
             SimpleNamespace(returncode=28, stdout=""),
-        ]
-        with patch.object(mod.subprocess, "run", side_effect=responses):
-            self.assertIsNone(mod.happ_via_proxy_get_ping(10808))
-
+        ):
+            with patch.object(mod.subprocess, "run", return_value=response):
+                self.assertIsNone(mod.happ_via_proxy_get_ping(10808))
     def test_builds_vless_reality_outbound(self):
         item = mod.parse_link("vless://11111111-1111-4111-8111-111111111111@example.com:443?security=reality&sni=cdn.example.com&pbk=pub&sid=short&type=ws&path=%2Fws")
         outbound = mod.to_singbox_outbound(item)
@@ -202,7 +197,7 @@ class OutputTests(unittest.TestCase):
             site = Path(temp)
             good = {"uri": "socks://proxy.example:1080", "protocol": "SOCKS5", "host": "proxy.example",
                     "port": 1080, "name": "good", "checkedAt": "2026-01-01T00:00:00+00:00",
-                    "test": "HTTPS 204 через туннель", "verified": True,
+                    "test": "HAPP Via Proxy GET HTTP 204", "verified": True, "latencyMs": 42,
                     "services": {"YouTube": {"ok": True, "status": 204}, "Instagram": {"ok": False, "status": 403}}}
             mod.write_outputs([good], site)
             text = (site / "sub" / "all.raw.txt").read_text()
@@ -215,11 +210,33 @@ class OutputTests(unittest.TestCase):
             self.assertEqual(data["nodes"][0]["services"]["YouTube"]["ok"], True)
             self.assertIn("Instagram", data["nodes"][0]["services"])
 
+    def test_write_outputs_excludes_nodes_without_a_real_positive_ping(self):
+        with tempfile.TemporaryDirectory() as temp:
+            site = Path(temp)
+            nodes = [
+                {"uri": "socks://Og==@good.example:1080", "protocol": "SOCKS5",
+                 "host": "good.example", "port": 1080, "verified": True, "latencyMs": 84},
+                {"uri": "socks://Og==@missing.example:1080", "protocol": "SOCKS5",
+                 "host": "missing.example", "port": 1080, "verified": True},
+                {"uri": "socks://Og==@failed.example:1080", "protocol": "SOCKS5",
+                 "host": "failed.example", "port": 1080, "verified": False, "latencyMs": 25},
+                {"uri": "socks://Og==@zero.example:1080", "protocol": "SOCKS5",
+                 "host": "zero.example", "port": 1080, "verified": True, "latencyMs": 0},
+            ]
+            mod.write_outputs(nodes, site, prefix="scanner")
+            data = json.loads((site / "data-scanner.json").read_text(encoding="utf-8"))
+            subscription = (site / "sub" / "scanner.txt").read_text(encoding="utf-8")
+            self.assertEqual(data["total"], 1)
+            self.assertEqual([node["host"] for node in data["nodes"]], ["good.example"])
+            self.assertIn("good.example", subscription)
+            self.assertNotIn("missing.example", subscription)
+            self.assertNotIn("failed.example", subscription)
+            self.assertNotIn("zero.example", subscription)
     def test_happ_subscription_urls_serve_plain_utf8_text_with_supported_uri_lines(self):
         with tempfile.TemporaryDirectory() as temp:
             site = Path(temp)
             node = {"uri": "socks://Og==@proxy.example:1080#Auto", "protocol": "SOCKS5",
-                    "host": "proxy.example", "port": 1080, "speedMbps": 10.0}
+                    "host": "proxy.example", "port": 1080, "speedMbps": 10.0, "latencyMs": 45, "verified": True}
             mod.write_outputs([node], site)
             mod.write_outputs([node], site, prefix="scanner")
             for name, title in (("all.txt", "JSON Upload"),
@@ -252,7 +269,7 @@ class OutputTests(unittest.TestCase):
             node = {
                 "uri": "vless://11111111-1111-4111-8111-111111111111@vless.example:443?security=tls#DE",
                 "protocol": "VLESS", "host": "vless.example", "port": 443,
-                "latencyMs": 145, "speedMbps": 12.5
+                "latencyMs": 145, "speedMbps": 12.5, "verified": True
             }
             mod.write_outputs([node], site, prefix="scanner")
             published = (site / "sub" / "scanner.txt").read_text(encoding="utf-8")
@@ -267,7 +284,7 @@ class OutputTests(unittest.TestCase):
             site = Path(temp)
             nodes = [
                 {"uri": f"socks://Og==@node{i}.example:1080#node{i}", "protocol": "SOCKS5",
-                 "host": f"node{i}.example", "port": 1080, "speedMbps": 20-i}
+                 "host": f"node{i}.example", "port": 1080, "speedMbps": 20-i, "latencyMs": 20+i, "verified": True}
                 for i in range(3)
             ]
             mod.write_outputs(nodes, site, prefix="scanner")
@@ -340,11 +357,11 @@ class OutputTests(unittest.TestCase):
             site = Path(temp)
             nodes = [
                 {"uri": "socks://Og==@slow.example:1080", "protocol": "SOCKS5", "host": "slow.example", "port": 1080,
-                 "speedMbps": 3.0, "latencyMs": 30, "country": "Germany", "countryCode": "DE", "city": "Berlin"},
+                 "speedMbps": 3.0, "latencyMs": 30, "verified": True, "country": "Germany", "countryCode": "DE", "city": "Berlin"},
                 {"uri": "socks://Og==@fast.example:1080", "protocol": "SOCKS5", "host": "fast.example", "port": 1080,
-                 "speedMbps": 30.0, "latencyMs": 80, "country": "France", "countryCode": "FR", "city": "Paris"},
+                 "speedMbps": 30.0, "latencyMs": 80, "verified": True, "country": "France", "countryCode": "FR", "city": "Paris"},
                 {"uri": "socks://Og==@mid.example:1080", "protocol": "SOCKS5", "host": "mid.example", "port": 1080,
-                 "speedMbps": 12.0, "latencyMs": 50, "country": "Netherlands", "countryCode": "NL", "city": "Amsterdam"},
+                 "speedMbps": 12.0, "latencyMs": 50, "verified": True, "country": "Netherlands", "countryCode": "NL", "city": "Amsterdam"},
             ]
             mod.write_outputs(nodes, site)
             lines = [line for line in (site / "sub" / "all.raw.txt").read_text().splitlines() if line.startswith("socks://")]
@@ -391,10 +408,10 @@ class OutputTests(unittest.TestCase):
             site = Path(temp)
             slower = {"uri": "socks://Og==@slow.example:1080", "protocol": "SOCKS5", "host": "slow.example",
                       "port": 1080, "name": "slow", "checkedAt": "2026-01-01", "test": "HTTPS",
-                      "speedMbps": 4.0, "latencyMs": 90}
+                      "speedMbps": 4.0, "latencyMs": 90, "verified": True}
             faster = {"uri": "socks://Og==@fast.example:1080", "protocol": "SOCKS5", "host": "fast.example",
                       "port": 1080, "name": "fast", "checkedAt": "2026-01-01", "test": "HTTPS",
-                      "speedMbps": 40.0, "latencyMs": 120}
+                      "speedMbps": 40.0, "latencyMs": 120, "verified": True}
             mod.write_outputs([slower, faster], site)
             lines = [line for line in (site / "sub" / "all.raw.txt").read_text().splitlines() if line.startswith("socks://")]
             self.assertTrue(lines[0].startswith(slower["uri"] + "#"))
@@ -433,10 +450,10 @@ class OutputTests(unittest.TestCase):
             site = Path(temp)
             nodes = [
                 {"uri": "socks://Og==@fast.example:1080", "protocol": "SOCKS5", "host": "fast.example",
-                 "port": 1080, "speedMbps": 25.0, "latencyMs": 40,
+                 "port": 1080, "speedMbps": 25.0, "latencyMs": 40, "verified": True,
                  "country": "Germany", "countryCode": "DE", "city": "Frankfurt am Main"},
                 {"uri": "socks://Og==@slow.example:1080", "protocol": "SOCKS5", "host": "slow.example",
-                 "port": 1080, "speedMbps": 4.0, "latencyMs": 120,
+                 "port": 1080, "speedMbps": 4.0, "latencyMs": 120, "verified": True,
                  "country": "Japan", "countryCode": "JP", "city": "Tokyo"},
             ]
             mod.write_outputs(nodes, site, prefix="scanner")
