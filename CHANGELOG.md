@@ -1,3 +1,15 @@
+## [1.11.4] - 2026-11-29
+
+### Fixed
+- Changed HAPP's on-device proxy ping URL to Cloudflare's documented generate_204 endpoint.
+- Explicitly set HAPP proxy ping mode to `default` (Via Proxy GET).
+- Removed forced ping sorting from subscription metadata. HAPP 4.9.0 release notes identify a ping-trigger regression when sorting is set to ping; scanner output is already ordered by measured latency.
+- Kept on-device HAPP ping independent from the server-side sing-box verification latency.
+
+### Verified
+- Updated regression assertions for both main and fixed-size subscription URLs.
+- Preserved auto-ping-on-open and the valid `#ping-type: proxy` directive.
+
 ## [1.11.3] - 2026-11-29
 
 ### Fixed

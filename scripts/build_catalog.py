@@ -449,8 +449,8 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
             "#profile-update-interval: 1",
             "#ping-type: proxy",
             "#subscription-ping-onopen-enabled: 1",
-            "#subscriptions-sort-type: ping",
-            f"#check-url-via-proxy: {TEST_URL}",
+            "#proxy-ping-mode: default",
+            "#check-url-via-proxy: https://cp.cloudflare.com/generate_204",
         ] + lines)
         if lines:
             body += nl
@@ -472,8 +472,8 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
             "#profile-update-interval: 1",
             "#ping-type: proxy",
             "#subscription-ping-onopen-enabled: 1",
-            "#subscriptions-sort-type: ping",
-            f"#check-url-via-proxy: {TEST_URL}",
+            "#proxy-ping-mode: default",
+            "#check-url-via-proxy: https://cp.cloudflare.com/generate_204",
         ] + selected)
         if selected:
             body += nl
