@@ -663,7 +663,7 @@ def test_candidate(item: dict[str, Any], sing_box: str, measure_details: bool = 
                     services = check_services(local_port)
                 # Uploaded app profiles are independently geolocated through the proxy
                 # egress. Never substitute the proxy server's endpoint location.
-                resolved_geo = lookup_geo_via_proxy(local_port) if measure_details else lookup_geo(item["host"])
+                resolved_geo = lookup_geo_via_proxy(local_port)
                 for field in ("country", "countryCode", "city"):
                     if resolved_geo.get(field):
                         item[field] = resolved_geo[field]
