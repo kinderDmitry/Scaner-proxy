@@ -118,7 +118,7 @@ internal fun formatServiceCheckSummary(statuses: Map<String, Int?>): String {
         val status = statuses[name]
         when {
             status == null -> "$name ❗ нет ответа"
-            status in 200..399 || name == "Telegram" && status == 401 -> "$name ✓"
+            status in 200..399 -> "$name ✓"
             else -> "$name ✗ HTTP $status"
         }
     }
