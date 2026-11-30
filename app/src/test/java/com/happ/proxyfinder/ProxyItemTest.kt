@@ -585,7 +585,7 @@ class ProxyItemTest {
         assertTrue(isSupportedByBothApps("vless"))
         assertTrue(isSupportedByBothApps("vmess"))
         assertTrue(isSupportedByBothApps("trojan"))
-        assertTrue(isSupportedByBothApps("ss"))
+        assertTrue(isSupportedByBothApps("shadowsocks"))
         assertTrue(isSupportedByBothApps("socks5"))
         assertTrue(isSupportedByBothApps("hysteria2"))
         assertFalse(isSupportedByBothApps("hysteria"))
