@@ -12,13 +12,14 @@ class GitHubPublisherSelectionTest {
         latencyMs = if (verified) 35 else null, checkedAt = 1800000000000L
     )
 
-    @Test fun onlyVerifiedVlessNodesAreSelectedAndLimitIsApplied() {
-        val result = selectVlessForPublication(listOf(
+    @Test fun selectsVerifiedSupportedProtocolsAndAppliesLimit() {
+        val result = selectVerifiedForPublication(listOf(
             item("vless-1", "VLESS"), item("socks-1", "SOCKS5"),
-            item("vless-2", "VLESS"), item("unverified", "VLESS", false)
-        ), 1)
-        assertEquals(1, result.size)
-        assertEquals("vless-1", result.single().id)
+            item("vless-2", "VLESS"), item("vmess-1", "VMESS"),
+            item("unverified", "VLESS", false)
+        ), 3)
+        assertEquals(3, result.size)
+        assertEquals(listOf("vless-1", "socks-1", "vless-2"), result.map { it.id })
     }
 
     @Test fun rejectsLimitsOutsideOneToFiveHundred() {
