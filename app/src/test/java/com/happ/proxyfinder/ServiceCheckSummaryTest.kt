@@ -6,6 +6,20 @@ import org.junit.Test
 
 class ServiceCheckSummaryTest {
     @Test
+    fun nativeLibraryLinkageFailureIsReportedWithoutThrowing() {
+        val message = probeFailureStatus(UnsatisfiedLinkError("missing native library"))
+        assertTrue(message.contains("sing-box"))
+        assertTrue(message.contains("missing native library"))
+    }
+
+    @Test
+    fun ordinaryProbeFailureKeepsItsDiagnostic() {
+        val message = probeFailureStatus(IllegalStateException("listener did not start"))
+        assertTrue(message.contains("listener did not start"))
+        assertTrue(!message.contains("нативного движка"))
+    }
+
+    @Test
     fun reportsAccessibleBlockedAndUnavailableServicesSeparately() {
         val summary = formatServiceCheckSummary(
             mapOf("YouTube" to 204, "Instagram" to 403, "Telegram" to null)
