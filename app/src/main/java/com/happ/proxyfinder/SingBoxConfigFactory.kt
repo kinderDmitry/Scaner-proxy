@@ -26,6 +26,9 @@ private fun structuredOutbound(raw: String, item: ProxyItem): JSONObject? {
     val source = JSONObject(raw)
     val sourceType = source.optString("type").ifBlank { source.optString("protocol") }
         .lowercase(Locale.ROOT)
+    val isClashStyle = source.has("cipher") || source.has("alterId") || source.has("network") ||
+        source.has("ws-opts") || source.has("grpc-opts") || source.has("skip-cert-verify") ||
+        source.has("servername") || source.has("private-key")
     val normalized = when (sourceType) {
         "ss" -> "shadowsocks"
         "https" -> "http"
@@ -171,6 +174,15 @@ private fun structuredOutbound(raw: String, item: ProxyItem): JSONObject? {
                 outbound.put("plugin_opts", values)
             }
         }
+    }
+    if (isClashStyle) {
+        listOf(
+            "cipher", "alterId", "network", "servername", "sni", "skip-cert-verify",
+            "client-fingerprint", "ws-opts", "grpc-opts", "plugin-opts",
+            "congestion-controller", "udp-relay-mode", "private-key", "public-key",
+            "pre-shared-key", "ip", "ipv6", "obfs-password", "up", "down", "auth",
+            "reality-opts", "ws-path", "grpc-service-name"
+        ).forEach(outbound::remove)
     }
     return outbound
 }
