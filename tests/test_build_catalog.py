@@ -1,4 +1,5 @@
 import base64
+from datetime import datetime, timedelta, timezone
 import importlib.util
 import io
 import json
@@ -207,7 +208,7 @@ class GeoTests(unittest.TestCase):
         self.assertEqual(count, 1)
         self.assertEqual(len(verified), 1)
         self.assertEqual(verified[0]["latencyMs"], 42)
-        probe.assert_not_called()
+        probe.assert_called_once()
 
     def test_verify_records_does_not_reuse_cache_for_private_host(self):
         raw_uri = "vless://11111111-1111-4111-8111-111111111111@private.example:443"
