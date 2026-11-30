@@ -166,6 +166,8 @@ private fun Modifier.premiumPanel(shape: RoundedCornerShape = RoundedCornerShape
         .border(BorderStroke(1.dp, Brush.linearGradient(listOf(AccentCyan.copy(alpha = 0.48f), Line, AccentCyan.copy(alpha = 0.16f)))), shape)
 
 class MainActivity : ComponentActivity() {
+    private lateinit var githubPublisher: GitHubPublisher
+
     private fun writeAndVerifyExport(uri: Uri, payload: String): Int {
         val expected = payload.toByteArray(Charsets.UTF_8)
         contentResolver.openOutputStream(uri, "w")?.use { stream ->
@@ -278,6 +280,7 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor = android.graphics.Color.rgb(2, 3, 4)
         window.navigationBarColor = android.graphics.Color.rgb(2, 3, 4)
         repository = ProxyRepository(this)
+        githubPublisher = GitHubPublisher(this)
         if (getSharedPreferences("proxy_finder", MODE_PRIVATE).getBoolean("background_monitor_enabled", false)) {
             ProxyMonitorScheduler.enable(this)
             val monitorIntent = Intent(this, SpeedMonitorService::class.java).apply { action = SpeedMonitorService.ACTION_START }
@@ -544,7 +547,7 @@ internal fun namedConfigForImport(item: ProxyItem): String {
 }
 
 @Composable
-private fun ProxyFinderScreen(repo: ProxyRepository, onShare: (ProxyItem) -> Unit, onCopy: (String) -> Unit, onBulkShare: (List<ProxyItem>) -> Unit, onCopyHappJson: (List<ProxyItem>) -> Unit, onCopyAllJson: (List<ProxyItem>) -> Unit, onSaveSiteJson: (List<ProxyItem>) -> Unit) {
+private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPublisher, onShare: (ProxyItem) -> Unit, onCopy: (String) -> Unit, onBulkShare: (List<ProxyItem>) -> Unit, onCopyHappJson: (List<ProxyItem>) -> Unit, onCopyAllJson: (List<ProxyItem>) -> Unit, onSaveSiteJson: (List<ProxyItem>) -> Unit) {
     var allItems by remember { mutableStateOf(emptyList<ProxyItem>()) }
     var totalStoredCount by remember { mutableIntStateOf(0) }
     var totalVerifiedCount by remember { mutableIntStateOf(0) }
@@ -952,6 +955,147 @@ private fun ProxyFinderScreen(repo: ProxyRepository, onShare: (ProxyItem) -> Uni
             item(key = "hero") {
                 HeroPanel(loading = loading, checkingCount = checkingCount, onScan = { scan() }, enabled = !loading)
             }
+            item(key = "githubPublisher") {
+                var connected by remember { mutableStateOf(githubPublisher.isConnected()) }
+                var authBusy by remember { mutableStateOf(false) }
+                var publishBusy by remember { mutableStateOf(false) }
+                var deviceCode by remember { mutableStateOf<GitHubDeviceAuthorization?>(null) }
+                var authStatus by remember { mutableStateOf(if (connected) "GitHub подключён · публикация доступна" else "Подключи GitHub для публикации") }
+                var publishStatus by remember { mutableStateOf("Постоянная ссылка HAPP: " + GitHubPublisher.SUBSCRIPTION_URL) }
+                var publishLimit by remember {
+                    mutableIntStateOf(context.getSharedPreferences("proxy_finder", 0).getInt("github_publish_limit", 50).coerceIn(1, 500))
+                }
+                Column(
+                    Modifier.fillMaxWidth().premiumPanel(RoundedCornerShape(18.dp)).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("ПУБЛИКАЦИЯ HAPP", color = AccentCyan, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.3.sp)
+                            Text("GitHub · Scaner-proxy", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Tag(if (connected) "ПОДКЛЮЧЁН" else "НЕ ПОДКЛЮЧЁН", if (connected) Green.copy(alpha = 0.13f) else Amber.copy(alpha = 0.13f), if (connected) Green else Amber)
+                    }
+                    Text(authStatus, color = TextMuted, fontSize = 12.sp, lineHeight = 16.sp)
+                    if (!connected && deviceCode == null) {
+                        Button(
+                            onClick = {
+                                if (authBusy) return@Button
+                                authBusy = true
+                                authStatus = "Запрашиваем одноразовый код GitHub…"
+                                scope.launch {
+                                    try {
+                                        val authorization = githubPublisher.beginDeviceAuthorization()
+                                        deviceCode = authorization
+                                        authStatus = "Код готов. Открой GitHub, введи код и подтверди доступ."
+                                        launch {
+                                            try {
+                                                githubPublisher.awaitDeviceAuthorization(authorization) { waiting ->
+                                                    withContext(Dispatchers.Main) { authStatus = waiting }
+                                                }
+                                                connected = true
+                                                deviceCode = null
+                                                authStatus = "GitHub подключён. Токен защищён Android Keystore."
+                                            } catch (error: Exception) {
+                                                authStatus = error.message ?: "Не удалось завершить авторизацию."
+                                                deviceCode = null
+                                            } finally {
+                                                authBusy = false
+                                            }
+                                        }
+                                    } catch (error: Exception) {
+                                        authStatus = error.message ?: "Не удалось начать авторизацию GitHub."
+                                        authBusy = false
+                                    }
+                                }
+                            },
+                            enabled = !authBusy,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = Color(0xFF031116))
+                        ) {
+                            if (authBusy) CircularProgressIndicator(Modifier.size(17.dp), color = Color(0xFF031116), strokeWidth = 2.dp)
+                            else Icon(Icons.Default.OpenInNew, null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Подключить GitHub")
+                        }
+                    }
+                    deviceCode?.let { authorization ->
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SurfaceRaised).padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text("ОДНОРАЗОВЫЙ КОД", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Text(authorization.userCode, color = AccentCyan, fontSize = 25.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("GitHub device code", authorization.userCode))
+                                        Toast.makeText(context, "Код скопирован", Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Скопировать код") }
+                                Button(
+                                    onClick = { githubPublisher.openVerificationPage(context, authorization.verificationUri) },
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = Color(0xFF031116))
+                                ) { Text("Открыть GitHub") }
+                            }
+                            Text("Введи код на GitHub. Приложение ожидает подтверждения автоматически.", color = TextMuted, fontSize = 11.sp)
+                        }
+                    }
+                    if (connected) {
+                        Text("Количество VLESS-конфигураций: " + publishLimit, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Slider(
+                            value = publishLimit.toFloat(),
+                            onValueChange = { next ->
+                                publishLimit = next.toInt().coerceIn(1, 500)
+                                context.getSharedPreferences("proxy_finder", 0).edit().putInt("github_publish_limit", publishLimit).apply()
+                            },
+                            valueRange = 1f..500f,
+                            steps = 498
+                        )
+                        Text("В подписку попадут только подтверждённые VLESS-туннели. Если рабочих узлов меньше выбранного лимита, будут опубликованы все доступные.", color = TextMuted, fontSize = 11.sp, lineHeight = 15.sp)
+                        Button(
+                            onClick = {
+                                if (publishBusy) return@Button
+                                val selected = selectVlessForPublication(allItems, publishLimit)
+                                if (selected.isEmpty()) {
+                                    publishStatus = "Нет проверенных VLESS-конфигураций для публикации."
+                                } else {
+                                    publishBusy = true
+                                    publishStatus = "Подготавливаем " + selected.size + " узлов…"
+                                    scope.launch {
+                                        try {
+                                            val geo = repo.resolveCountries(selected) { }
+                                            val payload = withContext(Dispatchers.Default) { buildSiteUploadJson(geo) }
+                                            val result = githubPublisher.publish(payload, selected.size)
+                                            publishStatus = "Опубликовано: " + result.uploadedCount + " VLESS · commit " + result.commitSha.take(7) + ". GitHub Actions запустит проверку."
+                                        } catch (error: Exception) {
+                                            publishStatus = "Ошибка публикации: " + (error.message ?: "неизвестная ошибка")
+                                        } finally {
+                                            publishBusy = false
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = !publishBusy && !loading && connected,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentCyan.copy(alpha = 0.16f), contentColor = TextPrimary)
+                        ) {
+                            if (publishBusy) CircularProgressIndicator(Modifier.size(17.dp), color = AccentCyan, strokeWidth = 2.dp)
+                            else Icon(Icons.Default.Download, null, tint = AccentCyan)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Опубликовать проверенные VLESS")
+                        }
+                        TextButton(onClick = {
+                            githubPublisher.disconnect()
+                            connected = false
+                            authStatus = "GitHub отключён. Сохранённая авторизация удалена."
+                        }) { Text("Отключить GitHub", color = TextMuted) }
+                    }
+                    Text(publishStatus, color = TextMuted, fontSize = 11.sp, lineHeight = 15.sp)
+                    Text(GitHubPublisher.SUBSCRIPTION_URL, color = AccentCyanSoft, fontSize = 10.sp)
+                }
+            }
+
             item(key = "backgroundMonitor") {
                 Column(
                     Modifier.fillMaxWidth().premiumPanel(RoundedCornerShape(17.dp)).padding(14.dp),
