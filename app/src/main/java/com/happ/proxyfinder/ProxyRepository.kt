@@ -15,6 +15,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.InetSocketAddress
 import java.net.Socket
+import javax.net.SocketFactory
 import java.net.Proxy
 import java.net.URL
 import java.net.URI
@@ -129,6 +130,15 @@ internal fun serviceStatusForDisplay(checkStatus: String, service: String): Stri
     checkStatus.contains("$service ❗") -> "!"
     else -> "—"
 }
+
+internal fun isEligibleProxyProbeNetwork(
+    hasInternet: Boolean,
+    isVpn: Boolean,
+    hasWifi: Boolean,
+    hasCellular: Boolean,
+    hasEthernet: Boolean
+): Boolean = hasInternet && !isVpn && (hasWifi || hasCellular || hasEthernet)
+
 
 class ProxyRepository(private val context: Context) {
     private val prefs = context.getSharedPreferences("proxy_finder", Context.MODE_PRIVATE)
@@ -605,7 +615,7 @@ class ProxyRepository(private val context: Context) {
         } catch (error: Exception) {
             if (error is kotlinx.coroutines.CancellationException) throw error
             val tcp = runCatching {
-                Socket().use { socket -> socket.connect(InetSocketAddress(item.host, item.port), 1800) }
+                probeSocketFactory().createSocket().use { socket -> socket.connect(InetSocketAddress(item.host, item.port), 1800) }
                 true
             }.getOrDefault(false)
             val reason = error.message?.take(90)?.ifBlank { null } ?: error.javaClass.simpleName
@@ -614,11 +624,36 @@ class ProxyRepository(private val context: Context) {
         }
     }
 
+    /**
+     * Bind every candidate probe to a real underlying network. Otherwise Android can route
+     * the scanner's connection through an already-running HAPP VPN and falsely verify a proxy
+     * using the user's existing tunnel instead of the candidate being tested.
+     */
+    private fun probeSocketFactory(): SocketFactory {
+        val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val eligible = connectivity.allNetworks.mapNotNull { network ->
+            val capabilities = connectivity.getNetworkCapabilities(network) ?: return@mapNotNull null
+            val wifi = capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+            val cellular = capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)
+            val ethernet = capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+            val isVpn = capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)
+            val hasInternet = capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            if (isEligibleProxyProbeNetwork(hasInternet, isVpn, wifi, cellular, ethernet)) network else null
+        }
+        val preferred = eligible.firstOrNull { network ->
+            connectivity.getNetworkCapabilities(network)
+                ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+        } ?: eligible.firstOrNull()
+            ?: throw java.io.IOException("Не найдена физическая сеть для независимой проверки прокси")
+        return preferred.socketFactory
+    }
+
     private fun probeHttp204(item: ProxyItem, targetHost: String, targetPort: Int, targetPath: String): Int {
         val credentials = parseProxyCredentials(item.rawConfig)
         val user = credentials?.first
         val pass = credentials?.second
-        val socket = Socket()
+        val socketFactory = probeSocketFactory()
+        val socket = socketFactory.createSocket()
         socket.tcpNoDelay = true
         socket.soTimeout = 5500
         socket.connect(InetSocketAddress(item.host, item.port), 4500)
@@ -664,7 +699,7 @@ class ProxyRepository(private val context: Context) {
                     if (response.size != 8 || (response[1].toInt() and 0xff) != 90) throw java.io.IOException("SOCKS4a CONNECT отказал")
                 }
                 "VLESS" -> {
-                    tunnel = VlessTcpTls.openTunnel(item.rawConfig, item.host, item.port, targetHost, targetPort)
+                    tunnel = VlessTcpTls.openTunnel(item.rawConfig, item.host, item.port, targetHost, targetPort, socketFactory)
                 }
                 "HTTP", "HTTPS" -> {
                     if (item.protocol.equals("HTTPS", true)) {
