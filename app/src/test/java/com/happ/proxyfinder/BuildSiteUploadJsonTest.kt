@@ -53,6 +53,16 @@ class BuildSiteUploadJsonTest {
     }
 
     @Test
+    fun includesValidVmessConfigInWebsiteUpload() {
+        val vmessJson = """{"add":"proxy.example","port":"443","id":"11111111-1111-4111-8111-111111111111","aid":"0","scy":"auto","net":"ws","tls":"tls","sni":"cdn.example","path":"/ws","host":"cdn.example"}"""
+        val encoded = java.util.Base64.getEncoder().withoutPadding().encodeToString(vmessJson.toByteArray())
+        val item = verified("vmess", "VMESS", "vmess://$encoded")
+        val configs = JSONObject(buildSiteUploadJson(listOf(item))).getJSONArray("configs")
+        assertEquals(1, configs.length())
+        assertEquals("vmess://$encoded", configs.getJSONObject(0).getString("uri"))
+    }
+
+    @Test
     fun rejectsCatalogLargerThanWebsiteLimitInsteadOfSilentlyTruncating() {
         val items = (1..1001).map { index ->
             verified("node-$index", rawConfig = "socks5://proxy$index.example:1080")
