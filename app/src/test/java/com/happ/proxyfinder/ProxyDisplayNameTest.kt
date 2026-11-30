@@ -51,7 +51,7 @@ class ProxyDisplayNameTest {
 
     @Test
     fun unsupportedProtocolIsMarkedWithExclamation() {
-        val unsupported = item("Германия", "DE", "Берлин").copy(protocol = "VMESS")
+        val unsupported = item("Германия", "DE", "Берлин").copy(protocol = "SHADOWSOCKSR")
         assertEquals("❗ 🇩🇪 Германия · Берлин", proxyDisplayName(unsupported))
     }
 
