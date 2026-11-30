@@ -69,7 +69,7 @@ gvlzQSpXKkeq1vtZwT7FzJUWU9PO3/b+8Fd3KHINwc//AgMBAAE=
     fun disconnect() { prefs.edit().remove(TOKEN).apply() }
 
     suspend fun beginDeviceAuthorization() = withContext(Dispatchers.IO) {
-        val json = postForm(DEVICE_URL, mapOf("client_id" to CLIENT_ID))
+        val json = postForm(DEVICE_URL, mapOf("client_id" to CLIENT_ID, "scope" to "offline_access"))
         GitHubDeviceAuthorization(
             json.getString("device_code"),
             json.getString("user_code"),
@@ -88,7 +88,8 @@ gvlzQSpXKkeq1vtZwT7FzJUWU9PO3/b+8Fd3KHINwc//AgMBAAE=
                 val response = postForm(TOKEN_URL, mapOf(
                     "client_id" to CLIENT_ID,
                     "device_code" to auth.deviceCode,
-                    "grant_type" to "urn:ietf:params:oauth:grant-type:device_code"
+                    "grant_type" to "urn:ietf:params:oauth:grant-type:device_code",
+                    "repository_id" to "1431997529"
                 ))
                 when (response.optString("error")) {
                     "" -> {
@@ -99,7 +100,7 @@ gvlzQSpXKkeq1vtZwT7FzJUWU9PO3/b+8Fd3KHINwc//AgMBAAE=
                             .put("access_token", access)
                             .put("refresh_token", response.optString("refresh_token"))
                             .put("expires_at", now + response.optLong("expires_in", 28800L) * 1000L)
-                            .put("refresh_expires_at", now + response.optLong("refresh_token_expires_in", 15552000L) * 1000L)
+                            .put("refresh_expires_at", now + response.optLong("refresh_token_expires_in", 15897600L) * 1000L)
                         storeBundle(bundle.toString())
                         return@withContext
                     }
