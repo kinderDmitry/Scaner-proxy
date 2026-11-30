@@ -282,7 +282,7 @@ class VerificationTests(unittest.TestCase):
         responses = [
             SimpleNamespace(returncode=0, stdout="204"),
             SimpleNamespace(returncode=0, stdout="403"),
-            SimpleNamespace(returncode=28, stdout="")
+            SimpleNamespace(returncode=0, stdout="401")
         ]
         with patch.object(mod.subprocess, "run", side_effect=responses):
             results = mod.check_services(10808)
