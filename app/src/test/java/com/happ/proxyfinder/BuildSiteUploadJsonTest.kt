@@ -65,7 +65,7 @@ class BuildSiteUploadJsonTest {
     @Test
     fun rejectsCatalogLargerThanWebsiteLimitInsteadOfSilentlyTruncating() {
         val items = (1..1001).map { index ->
-            verified("node-$index", rawConfig = "socks5://proxy$index.example:1080")
+            verified("node-$index", protocol = "SOCKS5", rawConfig = "socks5://proxy$index.example:1080")
                 .copy(host = "proxy$index.example", port = 1080)
         }
         val error = assertThrows(IllegalArgumentException::class.java) {
