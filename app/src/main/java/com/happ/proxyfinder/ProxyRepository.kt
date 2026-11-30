@@ -113,12 +113,12 @@ internal class BoundedInputStream(input: InputStream, private val maxBytes: Long
 /** Fetches public configuration feeds. Feed contents are untrusted input and are never executed. */
 
 internal fun formatServiceCheckSummary(statuses: Map<String, Int?>): String {
-    val labels = listOf("YouTube", "Instagram", "Telegram Web")
+    val labels = listOf("YouTube", "Instagram", "Telegram")
     return labels.joinToString(" · ") { name ->
         val status = statuses[name]
         when {
             status == null -> "$name ❗ нет ответа"
-            status in 200..399 -> "$name ✓"
+            status in 200..399 || (name == "Telegram" && status == 401) -> "$name ✓"
             else -> "$name ✗ HTTP $status"
         }
     }
