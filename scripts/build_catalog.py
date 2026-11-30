@@ -14,13 +14,13 @@ MAX_SCANNER_PER_SOURCE = 400
 MAX_SCANNER_SUBSCRIPTION_LIMIT = 500
 MAX_PUBLISHED = 1000
 ALLOWED_SOURCE_HOSTS = {"raw.githubusercontent.com"}
-SUPPORTED = {"vless", "socks", "socks5"}
+SUPPORTED = {"vless", "vmess", "trojan", "ss", "shadowsocks", "socks", "socks5", "http", "https", "hysteria", "hysteria2", "hy2", "tuic", "anytls", "wireguard", "ssh"}
 TEST_URL = "https://cp.cloudflare.com/generate_204"
 SPEED_URL = "https://speed.cloudflare.com/__down?bytes=262144"
 SERVICE_TESTS = {
     "YouTube": "https://www.youtube.com/generate_204",
     "Instagram": "https://www.instagram.com/robots.txt",
-    "ChatGPT": "https://chatgpt.com/",
+    "Telegram": "https://api.telegram.org/getMe",
 }
 GEO_CACHE: dict[str, dict[str, str]] = {}
 GEO_LOCK = threading.Lock()
@@ -32,7 +32,7 @@ def decode_feed(body: bytes) -> str:
     if len(compact) >= 24 and re.fullmatch(r"[A-Za-z0-9+/=_-]+", compact):
         try:
             decoded = base64.urlsafe_b64decode(compact + "=" * (-len(compact) % 4)).decode("utf-8")
-            if any(x in decoded.lower() for x in ("vless://", "socks://", "socks5://")):
+            if any(x in decoded.lower() for x in tuple(scheme + "://" for scheme in SUPPORTED)):
                 return decoded
         except (ValueError, UnicodeDecodeError):
             pass
@@ -63,37 +63,113 @@ def normalize_socks_uri(value: str) -> str:
     ))
 
 
-def parse_link(line: str) -> dict[str, Any] | None:
-    value = line.strip().strip("\ufeff")
-    if not value or value.startswith(("#", "//")):
-        return None
-    match = re.search(r"(?:vless|socks5?)://\S+", value, flags=re.I)
-    if not match:
-        return None
-    value = match.group(0).rstrip(",')]}")
+def _decode_b64(value: str) -> str | None:
     try:
-        parsed = urllib.parse.urlsplit(value)
-        scheme = parsed.scheme.lower()
-        if scheme not in SUPPORTED or not parsed.hostname or not parsed.port:
-            return None
-        if scheme == "vless":
-            if not parsed.username:
-                return None
-            q = {k: v[-1] for k, v in urllib.parse.parse_qs(parsed.query, keep_blank_values=True).items() if v}
-            return {"uri": value, "protocol": "VLESS", "host": parsed.hostname, "port": parsed.port,
-                    "name": urllib.parse.unquote(parsed.fragment)[:80] or parsed.hostname,
-                    "uuid": urllib.parse.unquote(parsed.username), "query": q}
-        username = urllib.parse.unquote(parsed.username or "")
-        password = urllib.parse.unquote(parsed.password or "")
-        normalized_uri = normalize_socks_uri(value)
-        return {"uri": normalized_uri, "protocol": "SOCKS5",
-                "host": parsed.hostname, "port": parsed.port,
-                "name": urllib.parse.unquote(parsed.fragment)[:80] or parsed.hostname,
-                "username": username, "password": password}
+        normalized = value.strip().replace("-", "+").replace("_", "/")
+        return base64.b64decode(normalized + "=" * (-len(normalized) % 4), validate=True).decode("utf-8")
     except (ValueError, UnicodeError):
         return None
 
 
+def _query(parsed: urllib.parse.SplitResult) -> dict[str, str]:
+    return {key: values[-1] for key, values in urllib.parse.parse_qs(
+        parsed.query, keep_blank_values=True
+    ).items() if values}
+
+
+def _parse_ss(value: str) -> tuple[urllib.parse.SplitResult, str, str] | None:
+    body = value[len("ss://"):].split("#", 1)[0].split("?", 1)[0]
+    candidate = value
+    parsed = urllib.parse.urlsplit(candidate)
+    if not parsed.hostname:
+        decoded = _decode_b64(body)
+        if not decoded or "@" not in decoded:
+            return None
+        candidate = "ss://" + decoded
+        parsed = urllib.parse.urlsplit(candidate)
+    if not parsed.hostname or not parsed.port:
+        return None
+    userinfo = urllib.parse.unquote(parsed.username or "")
+    password_part = urllib.parse.unquote(parsed.password or "")
+    credentials = userinfo + ((":" + password_part) if password_part else "")
+    if ":" not in credentials:
+        credentials = _decode_b64(credentials) or ""
+    if ":" not in credentials:
+        return None
+    method, password = credentials.split(":", 1)
+    if not method or not password:
+        return None
+    return parsed, method, password
+
+
+def parse_link(line: str) -> dict[str, Any] | None:
+    value = line.strip().strip("\ufeff")
+    if not value or value.startswith(("#", "//")):
+        return None
+    match = re.search(
+        r"(?:vless|vmess|trojan|ss|shadowsocks|socks5?|http|https|hysteria2?|hy2|tuic|anytls|wireguard|ssh)://\\S+",
+        value, flags=re.I
+    )
+    if not match:
+        return None
+    value = match.group(0).rstrip(",')]}")
+    try:
+        scheme = value.split("://", 1)[0].lower()
+        if scheme not in SUPPORTED:
+            return None
+        name = urllib.parse.unquote(value.rsplit("#", 1)[1])[:80] if "#" in value else ""
+        if scheme == "vmess":
+            encoded = value[len("vmess://"):].split("#", 1)[0].split("?", 1)[0]
+            data_text = _decode_b64(encoded)
+            if not data_text:
+                return None
+            data = json.loads(data_text)
+            host, port = str(data.get("add") or "").strip(), int(data.get("port") or 0)
+            uuid = str(data.get("id") or "").strip()
+            if not host or not (1 <= port <= 65535) or not re.fullmatch(
+                r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", uuid
+            ):
+                return None
+            return {"uri": value, "protocol": "VMESS", "host": host, "port": port,
+                    "name": name or str(data.get("ps") or host)[:80], "vmess": data, "query": {}}
+        if scheme in {"ss", "shadowsocks"}:
+            parsed_ss = _parse_ss(value if scheme == "ss" else "ss://" + value.split("://", 1)[1])
+            if not parsed_ss:
+                return None
+            parsed, method, password = parsed_ss
+            return {"uri": value, "protocol": "SHADOWSOCKS", "host": parsed.hostname,
+                    "port": parsed.port, "name": name or parsed.hostname, "method": method,
+                    "password": password, "query": _query(parsed)}
+        parsed = urllib.parse.urlsplit(value)
+        if not parsed.hostname or not parsed.port or not (1 <= parsed.port <= 65535):
+            return None
+        query = _query(parsed)
+        user = urllib.parse.unquote(parsed.username or "")
+        password = urllib.parse.unquote(parsed.password or "")
+        if scheme == "vless":
+            if not user:
+                return None
+            return {"uri": value, "protocol": "VLESS", "host": parsed.hostname, "port": parsed.port,
+                    "name": name or parsed.hostname, "uuid": user, "query": query}
+        if scheme in {"socks", "socks5"}:
+            normalized_uri = normalize_socks_uri(value)
+            return {"uri": normalized_uri, "protocol": "SOCKS5", "host": parsed.hostname,
+                    "port": parsed.port, "name": name or parsed.hostname, "username": user,
+                    "password": password, "query": query}
+        if scheme in {"http", "https"}:
+            return {"uri": value, "protocol": scheme.upper(), "host": parsed.hostname,
+                    "port": parsed.port, "name": name or parsed.hostname, "username": user,
+                    "password": password, "query": query}
+        protocol = {
+            "trojan": "TROJAN", "hysteria": "HYSTERIA", "hysteria2": "HYSTERIA2",
+            "hy2": "HYSTERIA2", "tuic": "TUIC", "anytls": "ANYTLS",
+            "wireguard": "WIREGUARD", "ssh": "SSH",
+        }[scheme]
+        return {"uri": value, "protocol": protocol, "host": parsed.hostname,
+                "port": parsed.port, "name": name or parsed.hostname,
+                "username": user, "password": password, "query": query}
+    except (ValueError, UnicodeError, KeyError, TypeError, json.JSONDecodeError):
+        return None
 def is_public_host(host: str) -> bool:
     try:
         addresses = {x[4][0] for x in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)}
