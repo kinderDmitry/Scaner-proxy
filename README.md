@@ -51,3 +51,17 @@ Never commit the private key to the repository or paste it into the website. Wit
     python scripts/build_catalog.py --sing-box /path/to/sing-box
 
 Public nodes are operated by third parties. A successful tunnel test is a point-in-time reachability check, not a guarantee of privacy, trustworthiness, speed, or future availability.
+
+## Android on-device verification engine
+
+The Android scanner embeds sing-box/libbox 1.14.4 and tests each supported candidate through a real local mixed-proxy inbound and the candidate's sing-box outbound. It does not treat an open TCP port as a working proxy and does not request Android VPN permission. Probe sockets are bound to an available physical Android network so an already-active HAPP VPN cannot accidentally validate a candidate through the existing tunnel.
+
+For each successfully established tunnel the app:
+- requires a real HTTPS HTTP 204 round-trip through the candidate;
+- separately checks YouTube (`youtube.com/generate_204`), Instagram (`instagram.com/robots.txt`) and Telegram (`api.telegram.org/getMe`);
+- measures download throughput using a 1 MB Cloudflare download and stores the measured Mbps value;
+- stores per-service outcomes, latency and speed in the local SQLite catalog.
+
+Supported sing-box outbound families include VLESS, VMess, Trojan, Shadowsocks, SOCKS4/5, HTTP(S), Hysteria, Hysteria2, TUIC, AnyTLS, WireGuard and SSH, when the complete URI/JSON parameters and transport are understood. Unsupported or incomplete profiles are rejected instead of being silently downgraded. In particular, ShadowsocksR, Juicity and transports such as XHTTP/mKCP are not accepted by this upstream libbox build. A service marked reachable means its test endpoint answered through the proxy; it does not guarantee account login or every feature inside the official app.
+
+The native engine is licensed under GPL-3.0. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The license text is bundled in the Android app assets.
