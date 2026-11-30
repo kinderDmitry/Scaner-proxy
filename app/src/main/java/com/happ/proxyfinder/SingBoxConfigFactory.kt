@@ -18,9 +18,29 @@ internal fun singBoxOutboundForProbe(item: ProxyItem): JSONObject? = runCatching
     } else {
         uriOutbound(raw, item)
     } ?: return null
+    if (!protocolMatches(item.protocol, outbound.optString("type"))) return null
     outbound.put("tag", "probe-${item.id}")
     outbound
 }.getOrNull()
+
+private fun protocolMatches(protocol: String, outboundType: String): Boolean {
+    val normalized = protocol.trim().uppercase(Locale.ROOT)
+    return when (outboundType.lowercase(Locale.ROOT)) {
+        "vless" -> normalized == "VLESS"
+        "vmess" -> normalized == "VMESS"
+        "trojan" -> normalized == "TROJAN"
+        "shadowsocks" -> normalized == "SHADOWSOCKS"
+        "socks" -> normalized in setOf("SOCKS", "SOCKS5", "SOCKS4")
+        "http" -> normalized in setOf("HTTP", "HTTPS")
+        "hysteria" -> normalized == "HYSTERIA"
+        "hysteria2" -> normalized == "HYSTERIA2"
+        "tuic" -> normalized == "TUIC"
+        "anytls" -> normalized == "ANYTLS"
+        "wireguard" -> normalized == "WIREGUARD"
+        "ssh" -> normalized == "SSH"
+        else -> false
+    }
+}
 
 private fun structuredOutbound(raw: String, item: ProxyItem): JSONObject? {
     val source = JSONObject(raw)
@@ -198,7 +218,7 @@ private fun uriOutbound(raw: String, item: ProxyItem): JSONObject? {
     fun decodedUserInfo(): String = decode(uri?.rawUserInfo.orEmpty())
     fun tls(serverName: String = query["sni"].orEmpty(), allowInsecure: Boolean = false): JSONObject {
         val value = JSONObject().put("enabled", true)
-        serverName.takeIf { it.isNotBlank() }?.let { value.put("server_name", it) }
+        (serverName.ifBlank { item.host }).takeIf { it.isNotBlank() }?.let { value.put("server_name", it) }
         if (allowInsecure || query["allowInsecure"] == "1" || query["insecure"] == "1") {
             value.put("insecure", true)
         }
@@ -242,7 +262,7 @@ private fun uriOutbound(raw: String, item: ProxyItem): JSONObject? {
             if (network in UNSUPPORTED_TRANSPORTS) return null
             val security = query["security"]?.lowercase(Locale.ROOT).orEmpty()
             require(security in setOf("", "none", "tls", "reality"))
-            base.put("type", "vless").put("uuid", uuid).put("network", "tcp")
+            base.put("type", "vless").put("uuid", uuid)
             query["flow"]?.takeIf { it.isNotBlank() }?.let { base.put("flow", it) }
             if (security == "tls" || security == "reality") base.put("tls", tls())
             transport()?.let { base.put("transport", it) }
