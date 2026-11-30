@@ -380,7 +380,7 @@ class VerificationTests(unittest.TestCase):
         self.assertFalse(results["Instagram"]["ok"])
         self.assertEqual(results["Instagram"]["status"], 403)
         self.assertFalse(results["Telegram Web"]["ok"])
-        self.assertEqual(results["Telegram"]["status"], 401)
+        self.assertEqual(results["Telegram Web"]["status"], 401)
         self.assertIn("https://web.telegram.org/a/", run.call_args_list[2].args[0])
 
     def test_rejects_private_and_unresolvable_hosts(self):
