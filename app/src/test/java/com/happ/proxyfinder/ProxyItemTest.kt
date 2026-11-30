@@ -245,10 +245,14 @@ class ProxyItemTest {
     @Test
     fun nativeTunnelCheckCapabilityIsExplicit() {
         assertTrue(item("Не проверен", null).supportsNativeTunnelCheck)
-        val vless = ProxyItem("v", "example.com", 443, "VLESS", "test", "vless://id@example.com:443")
-        val ssr = ProxyItem("s", "example.com", 443, "ShadowsocksR", "test", "ssr://encoded")
-        assertTrue(vless.supportsNativeTunnelCheck)
-        assertFalse(ssr.supportsNativeTunnelCheck)
+        val supported = listOf("VLESS", "VMESS", "TROJAN", "SHADOWSOCKS", "SOCKS5", "HYSTERIA2")
+        supported.forEach { protocol ->
+            assertTrue(ProxyItem("id-$protocol", "example.com", 443, protocol, "test", "test://profile").supportsNativeTunnelCheck)
+        }
+        val unsupported = listOf("SOCKS4", "HTTP", "HTTPS", "HYSTERIA", "TUIC", "ANYTLS", "WIREGUARD", "SSH", "SHADOWSOCKSR")
+        unsupported.forEach { protocol ->
+            assertFalse(ProxyItem("id-$protocol", "example.com", 443, protocol, "test", "test://profile").supportsNativeTunnelCheck)
+        }
     }
 
     @Test
@@ -575,14 +579,21 @@ class ProxyItemTest {
     @org.junit.Test
     fun searchProtocolAllowlistContainsOnlyTypesVerifiedAsCommonToHappAndHiddify() {
         assertEquals(
-            setOf("VLESS", "VMESS", "TROJAN", "SHADOWSOCKS", "HYSTERIA", "HYSTERIA2",
-                "TUIC", "ANYTLS", "WIREGUARD", "SOCKS5", "HTTP", "HTTPS", "SSH"),
+            setOf("VLESS", "VMESS", "TROJAN", "SHADOWSOCKS", "SOCKS5", "HYSTERIA2"),
             SupportedProxyProtocols.toSet()
         )
         assertTrue(isSupportedByBothApps("vless"))
-        assertTrue(isSupportedByBothApps("socks5"))
         assertTrue(isSupportedByBothApps("vmess"))
-        assertTrue(isSupportedByBothApps("http"))
+        assertTrue(isSupportedByBothApps("trojan"))
+        assertTrue(isSupportedByBothApps("ss"))
+        assertTrue(isSupportedByBothApps("socks5"))
+        assertTrue(isSupportedByBothApps("hysteria2"))
+        assertFalse(isSupportedByBothApps("hysteria"))
+        assertFalse(isSupportedByBothApps("tuic"))
+        assertFalse(isSupportedByBothApps("anytls"))
+        assertFalse(isSupportedByBothApps("wireguard"))
+        assertFalse(isSupportedByBothApps("http"))
+        assertFalse(isSupportedByBothApps("ssh"))
         assertFalse(isSupportedByBothApps("socks4"))
     }
 
