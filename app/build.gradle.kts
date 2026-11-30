@@ -12,10 +12,12 @@ android {
         applicationId = "com.happ.proxyfinder"
         minSdk = 24
         targetSdk = 35
+        // The current target device is ARM64; omit unused native ABIs from the APK.
+        ndk { abiFilters += "arm64-v8a" }
         // CI supplies a strictly increasing build number so Android accepts
         // each APK as an in-place update of the previously installed version.
         versionCode = providers.gradleProperty("appVersionCode").orElse("16").get().toInt()
-        versionName = "1.10.0"
+        versionName = "1.11.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
