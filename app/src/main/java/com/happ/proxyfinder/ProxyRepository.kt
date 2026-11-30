@@ -112,12 +112,12 @@ internal class BoundedInputStream(input: InputStream, private val maxBytes: Long
 /** Fetches public configuration feeds. Feed contents are untrusted input and are never executed. */
 
 internal fun formatServiceCheckSummary(statuses: Map<String, Int?>): String {
-    val labels = listOf("YouTube", "Instagram", "ChatGPT")
+    val labels = listOf("YouTube", "Instagram", "Telegram")
     return labels.joinToString(" · ") { name ->
         val status = statuses[name]
         when {
             status == null -> "$name ❗ нет ответа"
-            status in 200..399 -> "$name ✓"
+            status in 200..399 || name == "Telegram" && status == 401 -> "$name ✓"
             else -> "$name ✗ HTTP $status"
         }
     }
@@ -575,7 +575,8 @@ class ProxyRepository(private val context: Context) {
                         val serviceStatuses = listOf(
                             "YouTube" to ("www.youtube.com" to "/generate_204"),
                             "Instagram" to ("www.instagram.com" to "/robots.txt"),
-                            "ChatGPT" to ("chatgpt.com" to "/")
+                            // Telegram's unauthenticated getMe endpoint correctly returns HTTP 401.
+                            "Telegram" to ("api.telegram.org" to "/getMe")
                         ).associate { (name, target) ->
                             name to runCatching { probeHttp204(item, target.first, 443, target.second) }.getOrNull()
                         }
