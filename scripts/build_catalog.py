@@ -138,10 +138,13 @@ def parse_link(line: str) -> dict[str, Any] | None:
                 return None
             parsed, method, password = parsed_ss
             return {"uri": value, "protocol": "SHADOWSOCKS", "host": parsed.hostname,
-                    "port": parsed.port, "name": name or parsed.hostname, "method": method,
+                    "port": port, "name": name or parsed.hostname, "method": method,
                     "password": password, "query": _query(parsed)}
         parsed = urllib.parse.urlsplit(value)
-        if not parsed.hostname or not parsed.port or not (1 <= parsed.port <= 65535):
+        default_ports = {"trojan": 443, "hysteria": 443, "hysteria2": 443, "hy2": 443,
+                         "tuic": 443, "anytls": 443, "https": 443, "http": 80, "ssh": 22}
+        port = parsed.port or default_ports.get(scheme, 0)
+        if not parsed.hostname or not (1 <= port <= 65535):
             return None
         query = _query(parsed)
         user = urllib.parse.unquote(parsed.username or "")
@@ -154,11 +157,11 @@ def parse_link(line: str) -> dict[str, Any] | None:
         if scheme in {"socks", "socks5"}:
             normalized_uri = normalize_socks_uri(value)
             return {"uri": normalized_uri, "protocol": "SOCKS5", "host": parsed.hostname,
-                    "port": parsed.port, "name": name or parsed.hostname, "username": user,
+                    "port": port, "name": name or parsed.hostname, "username": user,
                     "password": password, "query": query}
         if scheme in {"http", "https"}:
             return {"uri": value, "protocol": scheme.upper(), "host": parsed.hostname,
-                    "port": parsed.port, "name": name or parsed.hostname, "username": user,
+                    "port": port, "name": name or parsed.hostname, "username": user,
                     "password": password, "query": query}
         protocol = {
             "trojan": "TROJAN", "hysteria": "HYSTERIA", "hysteria2": "HYSTERIA2",
@@ -166,7 +169,7 @@ def parse_link(line: str) -> dict[str, Any] | None:
             "wireguard": "WIREGUARD", "ssh": "SSH",
         }[scheme]
         return {"uri": value, "protocol": protocol, "host": parsed.hostname,
-                "port": parsed.port, "name": name or parsed.hostname,
+                "port": port, "name": name or parsed.hostname,
                 "username": user, "password": password, "query": query}
     except (ValueError, UnicodeError, KeyError, TypeError, json.JSONDecodeError):
         return None
@@ -796,10 +799,12 @@ def write_outputs(verified: list[dict[str, Any]], site_dir: Path = SITE, prefix:
             (sub / (filename + ".base64")).write_text(encoded_body, encoding="ascii")
             (sub / (all_name + "-happ-" + str(limit) + ".txt")).write_text(body, encoding="utf-8")
 
+    protocol_names = sorted({str(node.get("protocol") or "UNKNOWN") for node in verified} | {"VLESS", "SOCKS5"})
+    protocol_counts = {name: sum(1 for node in verified if node.get("protocol") == name) for name in protocol_names}
     payload = {
         "updatedAt": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "total": len(verified),
-        "protocols": {"VLESS": len(groups["vless"]), "SOCKS5": len(groups["socks5"])},
+        "protocols": protocol_counts,
         "verification": "Каждая запись прошла HTTPS-запрос через sing-box; не прошедшие проверку исключены.",
         "nodes": [{
             k: x.get(k) for k in (
