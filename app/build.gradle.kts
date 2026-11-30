@@ -58,6 +58,9 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // Native sing-box engine for protocol-complete, real outbound verification.
+    // libbox is GPL-3.0; corresponding application source is published with this repository.
+    implementation("com.github.singbox-android:libbox:1.14.4")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
