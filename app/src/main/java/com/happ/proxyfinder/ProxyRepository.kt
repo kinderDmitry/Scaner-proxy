@@ -139,6 +139,9 @@ internal fun isEligibleProxyProbeNetwork(
     hasEthernet: Boolean
 ): Boolean = hasInternet && !isVpn && (hasWifi || hasCellular || hasEthernet)
 
+internal fun shouldUseEndpointGeoFallback(item: ProxyItem): Boolean =
+    !item.isTunnelVerified && item.countryCode.isBlank() && item.city.isBlank() && item.host.isNotBlank()
+
 
 class ProxyRepository(private val context: Context) {
     private val singBoxProbeEngine by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
@@ -801,7 +804,7 @@ class ProxyRepository(private val context: Context) {
         val candidates = items.asSequence()
             // Verified nodes already carry GeoIP from their real exit IP. Do not
             // replace it with the location of the proxy endpoint itself.
-            .filter { it.countryCode.isBlank() && it.city.isBlank() && it.host.isNotBlank() }
+            .filter { shouldUseEndpointGeoFallback(it) }
             .distinctBy { it.host.lowercase(Locale.ROOT) }
             .filter { cached[it.host]?.third.isNullOrBlank() }
             .toList()
@@ -895,7 +898,7 @@ class ProxyRepository(private val context: Context) {
         val resolved = items.map { item ->
             // Preserve exit-IP GeoIP from the tested tunnel; endpoint-host GeoIP is only
             // a fallback for records that have no country code at all.
-            if (item.countryCode.isNotBlank()) return@map item
+            if (!shouldUseEndpointGeoFallback(item)) return@map item
             val geo = allGeo[item.host] ?: return@map item
             item.copy(country = item.country.ifBlank { geo.first },
                 countryCode = item.countryCode.ifBlank { geo.second }, city = item.city.ifBlank { geo.third })
