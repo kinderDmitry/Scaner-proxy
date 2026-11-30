@@ -988,7 +988,8 @@ class ProxyRepository(private val context: Context) {
                     source = o.getString("source"), rawConfig = o.getString("rawConfig"), checkStatus = o.optString("status", "Не проверен"),
                     latencyMs = o.optInt("latency", -1).takeIf { it >= 0 }, favorite = o.optBoolean("favorite"),
                     checkedAt = o.optLong("checked").takeIf { it > 0 }, title = o.optString("title"),
-                    country = o.optString("country"), countryCode = o.optString("countryCode"), city = o.optString("city")
+                    country = o.optString("country"), countryCode = o.optString("countryCode"), city = o.optString("city"),
+                    downloadMbps = o.optDouble("downloadMbps", Double.NaN).takeIf { it.isFinite() }
                 )
             }
         }.getOrDefault(emptyList())
@@ -1007,7 +1008,7 @@ class ProxyRepository(private val context: Context) {
 
 
 /** Unbounded-by-arbitrary-row-count local result store. SQLite persists incrementally and deduplicates by raw config. */
-private class ProxyStore(context: Context) : SQLiteOpenHelper(context, "proxy_results.db", null, 2) {
+private class ProxyStore(context: Context) : SQLiteOpenHelper(context, "proxy_results.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""
             CREATE TABLE proxy_results (
@@ -1024,7 +1025,8 @@ private class ProxyStore(context: Context) : SQLiteOpenHelper(context, "proxy_re
                 title TEXT NOT NULL,
                 country TEXT NOT NULL,
                 country_code TEXT NOT NULL,
-                city TEXT NOT NULL DEFAULT ''
+                city TEXT NOT NULL DEFAULT '',
+                download_mbps REAL
             )
         """.trimIndent())
         db.execSQL("CREATE INDEX idx_proxy_protocol ON proxy_results(protocol)")
@@ -1033,6 +1035,7 @@ private class ProxyStore(context: Context) : SQLiteOpenHelper(context, "proxy_re
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) db.execSQL("ALTER TABLE proxy_results ADD COLUMN city TEXT NOT NULL DEFAULT ''")
+        if (oldVersion < 3) db.execSQL("ALTER TABLE proxy_results ADD COLUMN download_mbps REAL")
     }
 
     fun count(): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM proxy_results", null).use {
@@ -1073,6 +1076,7 @@ private class ProxyStore(context: Context) : SQLiteOpenHelper(context, "proxy_re
                     put("favorite", if (item.favorite) 1 else 0)
                     if (item.checkedAt == null) putNull("checked_at") else put("checked_at", item.checkedAt)
                     put("title", item.title); put("country", item.country); put("country_code", item.countryCode); put("city", item.city)
+                    if (item.downloadMbps == null) putNull("download_mbps") else put("download_mbps", item.downloadMbps)
                 }
                 db.insertWithOnConflict("proxy_results", null, values, SQLiteDatabase.CONFLICT_REPLACE)
             }
@@ -1090,6 +1094,10 @@ private class ProxyStore(context: Context) : SQLiteOpenHelper(context, "proxy_re
                     val index = cursor.getColumnIndexOrThrow(name)
                     return if (cursor.isNull(index)) null else cursor.getLong(index)
                 }
+                fun nullableDouble(name: String): Double? {
+                    val index = cursor.getColumnIndexOrThrow(name)
+                    return if (cursor.isNull(index)) null else cursor.getDouble(index)
+                }
                 val latency = nullableLong("latency")?.toInt()
                 add(ProxyItem(
                     id = string("id"), host = string("host"), port = cursor.getInt(cursor.getColumnIndexOrThrow("port")),
@@ -1097,14 +1105,15 @@ private class ProxyStore(context: Context) : SQLiteOpenHelper(context, "proxy_re
                     checkStatus = string("status"), latencyMs = latency,
                     favorite = cursor.getInt(cursor.getColumnIndexOrThrow("favorite")) != 0,
                     checkedAt = nullableLong("checked_at"), title = string("title"),
-                    country = string("country"), countryCode = string("country_code"), city = string("city")
+                    country = string("country"), countryCode = string("country_code"), city = string("city"),
+                    downloadMbps = nullableDouble("download_mbps")
                 ))
             }
         }
     }
 
     fun readLatest(limit: Int): List<ProxyItem> = readQuery(
-        "SELECT id,host,port,protocol,source,raw_config,status,latency,favorite,checked_at,title,country,country_code,city FROM proxy_results ORDER BY rowid DESC LIMIT ?",
+        "SELECT id,host,port,protocol,source,raw_config,status,latency,favorite,checked_at,title,country,country_code,city,download_mbps FROM proxy_results ORDER BY rowid DESC LIMIT ?",
         arrayOf(limit.coerceIn(1, 5000).toString())
     )
 
