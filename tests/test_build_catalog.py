@@ -292,13 +292,14 @@ class VerificationTests(unittest.TestCase):
             SimpleNamespace(returncode=0, stdout="403"),
             SimpleNamespace(returncode=0, stdout="401")
         ]
-        with patch.object(mod.subprocess, "run", side_effect=responses):
+        with patch.object(mod.subprocess, "run", side_effect=responses) as run:
             results = mod.check_services(10808)
         self.assertTrue(results["YouTube"]["ok"])
         self.assertFalse(results["Instagram"]["ok"])
         self.assertEqual(results["Instagram"]["status"], 403)
-        self.assertTrue(results["Telegram"]["ok"])
+        self.assertFalse(results["Telegram"]["ok"])
         self.assertEqual(results["Telegram"]["status"], 401)
+        self.assertIn("https://web.telegram.org/a/", run.call_args_list[2].args[0])
 
     def test_rejects_private_and_unresolvable_hosts(self):
         with patch.object(mod.socket, "getaddrinfo", return_value=[(2, 1, 6, "", ("127.0.0.1", 0))]):
