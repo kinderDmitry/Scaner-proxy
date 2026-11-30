@@ -276,9 +276,24 @@ private fun decode(value: String): String = runCatching {
 }.getOrDefault(value)
 
 private fun decodeBase64(value: String): String? = runCatching {
-    val normalized = value.trim().replace('-', '+').replace('_', '/')
-    val padded = normalized + "=".repeat((4 - normalized.length % 4) % 4)
-    String(java.util.Base64.getDecoder().decode(padded), Charsets.UTF_8)
+    val normalized = value.trim().replace('-', '+').replace('_', '/').substringBefore('=')
+    require(normalized.isNotEmpty() && normalized.length % 4 != 1)
+    val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    val output = java.io.ByteArrayOutputStream()
+    var accumulator = 0
+    var bitCount = 0
+    normalized.forEach { character ->
+        val digit = alphabet.indexOf(character)
+        require(digit >= 0)
+        accumulator = (accumulator shl 6) or digit
+        bitCount += 6
+        if (bitCount >= 8) {
+            bitCount -= 8
+            output.write((accumulator shr bitCount) and 0xff)
+            accumulator = accumulator and ((1 shl bitCount) - 1)
+        }
+    }
+    String(output.toByteArray(), Charsets.UTF_8)
 }.getOrNull()
 
 private val SUPPORTED_TYPES = setOf(
