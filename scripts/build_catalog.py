@@ -831,11 +831,44 @@ def is_testable_vless(item: dict[str, Any]) -> bool:
     return transport in {"", "tcp", "raw", "ws", "grpc", "httpupgrade", "http-upgrade"}
 
 
+def canonical_cache_key(uri: str) -> str:
+    parts = urllib.parse.urlsplit(uri)
+    normalized = normalize_socks_uri(uri) if parts.scheme.lower() in {"socks", "socks5"} else uri
+    parts = urllib.parse.urlsplit(normalized)
+    return urllib.parse.urlunsplit((parts.scheme.lower(), parts.netloc, parts.path, parts.query, ""))
+
+
+def load_verified_cache(path: Path, ttl_seconds: int = 600) -> dict[str, dict[str, Any]]:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        nodes = payload.get("nodes", []) if isinstance(payload, dict) else []
+    except (OSError, ValueError, TypeError):
+        return {}
+    now = dt.datetime.now(dt.timezone.utc)
+    cache: dict[str, dict[str, Any]] = {}
+    for node in nodes:
+        if not isinstance(node, dict) or node.get("verified") is not True:
+            continue
+        if not isinstance(node.get("latencyMs"), (int, float)) or not node.get("uri"):
+            continue
+        try:
+            checked = dt.datetime.fromisoformat(str(node.get("checkedAt", "")).replace("Z", "+00:00"))
+            if checked.tzinfo is None:
+                checked = checked.replace(tzinfo=dt.timezone.utc)
+            age = (now - checked.astimezone(dt.timezone.utc)).total_seconds()
+            if 0 <= age <= ttl_seconds:
+                cache[canonical_cache_key(str(node["uri"]))] = dict(node)
+        except (ValueError, TypeError):
+            continue
+    return cache
+
+
 def verify_records(raw: list[tuple[str, str, dict[str, str]]], sing_box: str,
                    workers: int = 8, max_candidates: int = MAX_CANDIDATES,
                    per_source_limit: int = 200,
                    allowed_protocols: set[str] | None = None,
-                   measure_details: bool = True) -> tuple[int, list[dict[str, Any]]]:
+                   measure_details: bool = True,
+                   verified_cache: dict[str, dict[str, Any]] | None = None) -> tuple[int, list[dict[str, Any]]]:
     """Parse and verify one source family without mixing it with another."""
     candidates: dict[str, dict[str, Any]] = {}
     per_source: dict[str, int] = {}
@@ -877,8 +910,21 @@ def verify_records(raw: list[tuple[str, str, dict[str, str]]], sing_box: str,
         return 0, []
 
     verified: list[dict[str, Any]] = []
+    uncached: list[dict[str, Any]] = []
+    cache = verified_cache or {}
+    for item in items:
+        cached = cache.get(canonical_cache_key(item["uri"]))
+        if cached is None:
+            uncached.append(item)
+            continue
+        reused = dict(cached)
+        reused["source"] = item.get("source", reused.get("source", ""))
+        for field in ("country", "countryCode", "city"):
+            if item.get(field):
+                reused[field] = item[field]
+        verified.append(reused)
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(test_candidate, item, sing_box, measure_details) for item in items]
+        futures = [pool.submit(test_candidate, item, sing_box, measure_details) for item in uncached]
         for future in concurrent.futures.as_completed(futures):
             result = future.result()
             if result:
@@ -890,23 +936,25 @@ def verify_records(raw: list[tuple[str, str, dict[str, str]]], sing_box: str,
     return len(items), verified
 
 
-def build(config_path: Path, sing_box: str, site_dir: Path = SITE, workers: int = 8) -> dict[str, int]:
-    """Build independent uploaded-JSON and public-feed catalogs."""
+def build(config_path: Path, sing_box: str, site_dir: Path = SITE, workers: int = 8,
+          uploaded_only: bool = False) -> dict[str, int]:
+    """Build the uploaded catalog independently; optionally refresh the public scanner too."""
     uploaded_raw = fetch_uploaded()
-    public_raw = [(name, line, {}) for name, line in fetch_sources(config_path)]
-
+    public_raw = [] if uploaded_only else [(name, line, {}) for name, line in fetch_sources(config_path)]
+    uploaded_cache = load_verified_cache(site_dir / "data.json")
     totals = {"candidates": 0, "verified": 0}
-    catalogs = (
-        ("", uploaded_raw, site_dir / "data.json", "uploaded JSON"),
-        ("scanner", public_raw, site_dir / "data-scanner.json", "public scanner"),
-    )
-    for prefix, raw, existing_catalog, label in catalogs:
+    catalogs = [("", uploaded_raw, site_dir / "data.json", "uploaded JSON", uploaded_cache)]
+    if not uploaded_only:
+        catalogs.append(("scanner", public_raw, site_dir / "data-scanner.json", "public scanner", None))
+
+    for prefix, raw, existing_catalog, label, cache in catalogs:
         candidate_count, verified = verify_records(
             raw, sing_box, workers,
             max_candidates=MAX_SCANNER_CANDIDATES if prefix else MAX_CANDIDATES,
             per_source_limit=MAX_SCANNER_PER_SOURCE if prefix else 200,
             allowed_protocols={"VLESS"} if prefix == "scanner" else None,
             measure_details=not bool(prefix),
+            verified_cache=cache,
         )
         totals["candidates"] += candidate_count
         totals["verified"] += len(verified)
@@ -939,8 +987,11 @@ def main() -> None:
     parser.add_argument("--sing-box", default=os.environ.get("SING_BOX_BIN", "sing-box"))
     parser.add_argument("--site", type=Path, default=SITE)
     parser.add_argument("--workers", type=int, default=16)
+    parser.add_argument("--uploaded-only", action="store_true",
+                        help="Verify and publish only the uploaded HAPP catalog; preserve the global scanner files.")
     args = parser.parse_args()
-    build(args.sources, args.sing_box, args.site, max(1, min(args.workers, 12)))
+    build(args.sources, args.sing_box, args.site, max(1, min(args.workers, 12)),
+          uploaded_only=args.uploaded_only)
 
 
 if __name__ == "__main__":
