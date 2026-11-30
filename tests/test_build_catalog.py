@@ -45,7 +45,22 @@ class FeedParsingTests(unittest.TestCase):
     def test_rejects_unsupported_or_malformed_links(self):
         self.assertIsNone(mod.parse_link("vmess://abc"))
         self.assertIsNone(mod.parse_link("vless://uuid@example.com"))
+        self.assertIsNone(mod.parse_link("ssr://opaque"))
         self.assertIsNone(mod.parse_link("not a proxy"))
+
+    def test_parses_vmess_trojan_shadowsocks_and_hysteria_families(self):
+        vmess = {"add": "vmess.example", "port": "443",
+                 "id": "11111111-1111-4111-8111-111111111111",
+                 "aid": "0", "scy": "auto", "net": "ws", "tls": "tls",
+                 "sni": "cdn.example", "path": "/ws", "host": "cdn.example"}
+        encoded = base64.urlsafe_b64encode(json.dumps(vmess).encode()).decode().rstrip("=")
+        self.assertEqual(mod.parse_link("vmess://" + encoded)["protocol"], "VMESS")
+        self.assertEqual(mod.parse_link("trojan://secret@node.example:443?sni=cdn.example")["protocol"], "TROJAN")
+        credentials = base64.urlsafe_b64encode(b"aes-128-gcm:secret").decode().rstrip("=")
+        self.assertEqual(mod.parse_link("ss://" + credentials + "@node.example:8388")["protocol"], "SHADOWSOCKS")
+        self.assertEqual(mod.parse_link("hysteria2://secret@node.example:443?sni=cdn.example")["protocol"], "HYSTERIA2")
+        self.assertEqual(mod.parse_link("tuic://11111111-1111-4111-8111-111111111111:secret@node.example:443")["protocol"], "TUIC")
+        self.assertEqual(mod.parse_link("anytls://secret@node.example:443")["protocol"], "ANYTLS")
 
     def test_decodes_base64_subscription(self):
         body = "vless://11111111-1111-4111-8111-111111111111@example.com:443#node\n"
@@ -241,6 +256,27 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(outbound["type"], "socks")
         self.assertEqual(outbound["username"], "user")
 
+    def test_builds_vmess_trojan_shadowsocks_hysteria2_tuic_and_anytls_outbounds(self):
+        vmess = {"add": "vmess.example", "port": "443",
+                 "id": "11111111-1111-4111-8111-111111111111",
+                 "aid": "0", "scy": "auto", "net": "ws", "tls": "tls",
+                 "sni": "cdn.example", "path": "/ws", "host": "cdn.example"}
+        encoded = base64.urlsafe_b64encode(json.dumps(vmess).encode()).decode().rstrip("=")
+        vmess_out = mod.to_singbox_outbound(mod.parse_link("vmess://" + encoded))
+        self.assertEqual(vmess_out["type"], "vmess")
+        self.assertEqual(vmess_out["transport"]["type"], "ws")
+        trojan = mod.to_singbox_outbound(mod.parse_link("trojan://secret@node.example:443?sni=cdn.example"))
+        self.assertEqual(trojan["password"], "secret")
+        ss_user = base64.urlsafe_b64encode(b"aes-128-gcm:secret").decode().rstrip("=")
+        ss = mod.to_singbox_outbound(mod.parse_link("ss://" + ss_user + "@node.example:8388"))
+        self.assertEqual(ss["method"], "aes-128-gcm")
+        hy2 = mod.to_singbox_outbound(mod.parse_link("hysteria2://secret@node.example:443?obfs=salamander&obfs-password=pass"))
+        self.assertEqual(hy2["obfs"]["password"], "pass")
+        tuic = mod.to_singbox_outbound(mod.parse_link("tuic://11111111-1111-4111-8111-111111111111:secret@node.example:443?congestion_control=bbr"))
+        self.assertEqual(tuic["congestion_control"], "bbr")
+        anytls = mod.to_singbox_outbound(mod.parse_link("anytls://secret@node.example:443"))
+        self.assertEqual(anytls["type"], "anytls")
+
     def test_service_checks_report_http_status_and_timeouts(self):
         from types import SimpleNamespace
         responses = [
@@ -253,8 +289,8 @@ class VerificationTests(unittest.TestCase):
         self.assertTrue(results["YouTube"]["ok"])
         self.assertFalse(results["Instagram"]["ok"])
         self.assertEqual(results["Instagram"]["status"], 403)
-        self.assertFalse(results["ChatGPT"]["ok"])
-        self.assertIsNone(results["ChatGPT"]["status"])
+        self.assertTrue(results["Telegram"]["ok"])
+        self.assertEqual(results["Telegram"]["status"], 401)
 
     def test_rejects_private_and_unresolvable_hosts(self):
         with patch.object(mod.socket, "getaddrinfo", return_value=[(2, 1, 6, "", ("127.0.0.1", 0))]):
