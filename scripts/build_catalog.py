@@ -14,7 +14,7 @@ MAX_SCANNER_PER_SOURCE = 400
 MAX_SCANNER_SUBSCRIPTION_LIMIT = 500
 MAX_PUBLISHED = 1000
 ALLOWED_SOURCE_HOSTS = {"raw.githubusercontent.com"}
-SUPPORTED = {"vless", "vmess", "trojan", "ss", "shadowsocks", "socks", "socks5", "http", "https", "hysteria", "hysteria2", "hy2", "tuic", "anytls", "wireguard", "ssh"}
+SUPPORTED = {"vless", "vmess", "trojan", "ss", "socks", "socks5", "http", "https", "hysteria", "hysteria2", "hy2", "tuic", "anytls", "wireguard", "ssh"}
 TEST_URL = "https://cp.cloudflare.com/generate_204"
 SPEED_URL = "https://speed.cloudflare.com/__down?bytes=262144"
 SERVICE_TESTS = {
@@ -72,7 +72,7 @@ def _decode_b64(value: str) -> str | None:
 
 
 def _query(parsed: urllib.parse.SplitResult) -> dict[str, str]:
-    return {key: values[-1] for key, values in urllib.parse.parse_qs(
+    return {key.lower(): values[-1] for key, values in urllib.parse.parse_qs(
         parsed.query, keep_blank_values=True
     ).items() if values}
 
@@ -81,7 +81,7 @@ def _parse_ss(value: str) -> tuple[urllib.parse.SplitResult, str, str] | None:
     body = value[len("ss://"):].split("#", 1)[0].split("?", 1)[0]
     candidate = value
     parsed = urllib.parse.urlsplit(candidate)
-    if not parsed.hostname:
+    if not parsed.hostname or not parsed.port:
         decoded = _decode_b64(body)
         if not decoded or "@" not in decoded:
             return None
@@ -107,7 +107,7 @@ def parse_link(line: str) -> dict[str, Any] | None:
     if not value or value.startswith(("#", "//")):
         return None
     match = re.search(
-        r"(?:vless|vmess|trojan|ss|shadowsocks|socks5?|http|https|hysteria2?|hy2|tuic|anytls|wireguard|ssh)://\\S+",
+        r"(?:vless|vmess|trojan|ss|socks5?|http|https|hysteria2?|hy2|tuic|anytls|wireguard|ssh)://\\S+",
         value, flags=re.I
     )
     if not match:
