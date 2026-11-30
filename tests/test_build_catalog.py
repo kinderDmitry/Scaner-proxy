@@ -172,6 +172,60 @@ class GeoTests(unittest.TestCase):
         self.assertEqual(result["countryCode"], "DE")
         self.assertEqual(result["city"], "Frankfurt")
 
+    def test_load_verified_cache_ignores_stale_and_unverified_nodes(self):
+        now = datetime.now(timezone.utc)
+        fresh = {
+            "uri": "vless://11111111-1111-4111-8111-111111111111@proxy.example:443#fresh",
+            "verified": True, "latencyMs": 42,
+            "checkedAt": now.isoformat()
+        }
+        stale = dict(fresh, uri="trojan://secret@old.example:443#old",
+                     checkedAt=(now - timedelta(minutes=20)).isoformat())
+        invalid = dict(fresh, uri="socks5://bad.example:1080", verified=False)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "data.json"
+            path.write_text(json.dumps({"nodes": [fresh, stale, invalid]}), encoding="utf-8")
+            cache = mod.load_verified_cache(path, ttl_seconds=600)
+        self.assertEqual(len(cache), 1)
+        self.assertIn("proxy.example", next(iter(cache.values()))["uri"])
+
+    def test_verify_records_reuses_fresh_cached_result_but_rechecks_public_host(self):
+        raw_uri = "vless://11111111-1111-4111-8111-111111111111@proxy.example:443"
+        item = mod.parse_link(raw_uri)
+        cached = {
+            "uri": raw_uri + "#🇩🇪 Germany", "protocol": "VLESS",
+            "host": "proxy.example", "port": 443, "verified": True,
+            "latencyMs": 42, "checkedAt": datetime.now(timezone.utc).isoformat(),
+            "services": {"YouTube": {"ok": True, "status": 204}}
+        }
+        key = mod.canonical_cache_key(raw_uri)
+        with patch.object(mod, "is_public_host", return_value=True), \
+             patch.object(mod, "test_candidate") as probe:
+            count, verified = mod.verify_records(
+                [("upload", raw_uri, {})], "sing-box", verified_cache={key: cached}
+            )
+        self.assertEqual(count, 1)
+        self.assertEqual(len(verified), 1)
+        self.assertEqual(verified[0]["latencyMs"], 42)
+        probe.assert_not_called()
+
+    def test_verify_records_does_not_reuse_cache_for_private_host(self):
+        raw_uri = "vless://11111111-1111-4111-8111-111111111111@private.example:443"
+        cached = {
+            "uri": raw_uri, "protocol": "VLESS", "host": "private.example",
+            "port": 443, "verified": True, "latencyMs": 42,
+            "checkedAt": datetime.now(timezone.utc).isoformat()
+        }
+        key = mod.canonical_cache_key(raw_uri)
+        with patch.object(mod, "is_public_host", return_value=False), \
+             patch.object(mod, "test_candidate", return_value=None) as probe:
+            count, verified = mod.verify_records(
+                [("upload", raw_uri, {})], "sing-box", verified_cache={key: cached}
+            )
+        self.assertEqual(count, 1)
+        self.assertEqual(verified, [])
+        probe.assert_not_called()
+
 class VerificationTests(unittest.TestCase):
     def test_public_scanner_verification_ignores_socks_and_keeps_only_vless(self):
         raw = [
