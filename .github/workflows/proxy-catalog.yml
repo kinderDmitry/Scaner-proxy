@@ -70,14 +70,14 @@ jobs:
         run: python -m unittest discover -s tests -v
 
       - name: Verify uploaded HAPP catalog only
-        if: github.event_name == 'push' && contains(github.event.head_commit.modified, 'incoming/upload.json')
+        if: github.event_name == 'push' && (contains(github.event.head_commit.modified, 'incoming/upload.json') || contains(github.event.head_commit.added, 'incoming/upload.json'))
         env:
           SING_BOX_BIN: /usr/local/bin/sing-box
           UPLOAD_PRIVATE_KEY_PEM: ${{ secrets.UPLOAD_PRIVATE_KEY_PEM }}
         run: python scripts/build_catalog.py --workers 16 --uploaded-only
 
       - name: Verify uploaded catalog and refresh global scanner
-        if: github.event_name != 'push' || !contains(github.event.head_commit.modified, 'incoming/upload.json')
+        if: github.event_name != 'push' || (!contains(github.event.head_commit.modified, 'incoming/upload.json') && !contains(github.event.head_commit.added, 'incoming/upload.json'))
         env:
           SING_BOX_BIN: /usr/local/bin/sing-box
           UPLOAD_PRIVATE_KEY_PEM: ${{ secrets.UPLOAD_PRIVATE_KEY_PEM }}
