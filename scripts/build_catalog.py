@@ -20,7 +20,7 @@ SPEED_URL = "https://speed.cloudflare.com/__down?bytes=262144"
 SERVICE_TESTS = {
     "YouTube": "https://www.youtube.com/generate_204",
     "Instagram": "https://www.instagram.com/robots.txt",
-    "Telegram": "https://api.telegram.org/getMe",
+    "Telegram": "https://web.telegram.org/a/",
 }
 GEO_CACHE: dict[str, dict[str, str]] = {}
 GEO_LOCK = threading.Lock()
@@ -539,7 +539,7 @@ def check_services(local_port: int) -> dict[str, dict[str, Any]]:
                 "--write-out", "%{http_code}", "--max-time", "5", "--connect-timeout", "2",
                 "--proxy", proxy, url], capture_output=True, text=True, timeout=6)
             status = int(result.stdout.strip()) if result.returncode == 0 and result.stdout.strip().isdigit() else None
-            reachable = status is not None and (200 <= status < 400 or (name == "Telegram" and status == 401))
+            reachable = status is not None and (200 <= status < 400)
             results[name] = {"ok": reachable, "status": status}
         except (OSError, ValueError, subprocess.SubprocessError):
             results[name] = {"ok": False, "status": None}
