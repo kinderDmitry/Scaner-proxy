@@ -14,7 +14,7 @@ MAX_SCANNER_PER_SOURCE = 400
 MAX_SCANNER_SUBSCRIPTION_LIMIT = 500
 MAX_PUBLISHED = 1000
 ALLOWED_SOURCE_HOSTS = {"raw.githubusercontent.com"}
-SUPPORTED = {"vless", "vmess", "trojan", "ss", "socks", "socks5", "http", "https", "hysteria", "hysteria2", "hy2", "tuic", "anytls", "wireguard", "ssh"}
+SUPPORTED = {"vless", "vmess", "trojan", "ss", "socks", "socks5", "hysteria2", "hy2"}
 TEST_URL = "https://cp.cloudflare.com/generate_204"
 SPEED_URL = "https://speed.cloudflare.com/__down?bytes=262144"
 SERVICE_TESTS = {
@@ -107,7 +107,7 @@ def parse_link(line: str) -> dict[str, Any] | None:
     if not value or value.startswith(("#", "//")):
         return None
     match = re.search(
-        r"(?:vless|vmess|trojan|ss|socks5?|http|https|hysteria2?|hy2|tuic|anytls|wireguard|ssh)://\S+",
+        r"(?:vless|vmess|trojan|ss|socks5?|hysteria2|hy2)://\S+",
         value, flags=re.I
     )
     if not match:
