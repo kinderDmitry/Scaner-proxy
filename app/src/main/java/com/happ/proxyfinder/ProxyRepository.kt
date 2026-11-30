@@ -160,7 +160,6 @@ class ProxyRepository(private val context: Context) {
         Source("Morpheus · Mini", "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/mini.txt", protocol = "mixed"),
         Source("Morpheus · Trojan", "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/trojan.txt", protocol = "trojan"),
         Source("Morpheus · Hysteria2", "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/hysteria2.txt", protocol = "hysteria2"),
-        Source("Morpheus · TUIC", "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/tuic.txt", protocol = "tuic"),
         Source("3inker · Проверенные RU", "https://raw.githubusercontent.com/3inker/v2ray-subscription/main/subs/all_ru.txt"),
         Source("3inker · Проверенные международные", "https://raw.githubusercontent.com/3inker/v2ray-subscription/main/subs/all_not_ru.txt"),
         Source("3inker · AetrisVPN blacklist feed", "https://raw.githubusercontent.com/flaafix/AetrisVPN-black-list/refs/heads/main/configs.txt"),
@@ -176,13 +175,7 @@ class ProxyRepository(private val context: Context) {
         Source("Sevcator · Mini", "https://raw.githubusercontent.com/sevcator/5ubscrpt10n/main/mini/m1n1-5ub-69.txt"),
         Source("SylphNet · Aggregated", "https://raw.githubusercontent.com/ProblemTheCode/SylphNet-public/main/sub/sub_plain.txt"),
         Source("TheSpeedX · SOCKS5", "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks5.txt", "socks5"),
-        Source("TheSpeedX · SOCKS4", "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks4.txt", "socks4"),
-        Source("TheSpeedX · HTTP", "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt", "http"),
-        Source("TheSpeedX · HTTPS", "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/https.txt", "https"),
         Source("monosans · SOCKS5", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks5.txt", "socks5"),
-        Source("monosans · SOCKS4", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks4.txt", "socks4"),
-        Source("monosans · HTTP", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt", "http"),
-        Source("monosans · HTTPS", "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/https.txt", "https"),
         Source("Proxio · Live SOCKS5", "https://raw.githubusercontent.com/proxio-io/proxy-list/main/socks5.txt", "socks5"),
         Source("Proxmint · Revalidated SOCKS5", "https://raw.githubusercontent.com/proxmint/free-proxy-list/main/proxies/socks5.txt", "socks5"),
         Source("JetKai · Online SOCKS5", "https://raw.githubusercontent.com/jetkai/proxy-list/main/online-proxies/txt/proxies-socks5.txt", "socks5"),
@@ -1690,7 +1683,7 @@ data class ProxyItem(
     val isTunnelVerified: Boolean get() = checkStatus.startsWith("Проверен через generate_204") || checkStatus.startsWith("Проверен через HTTPS-туннель") || checkStatus.startsWith("Проверен через sing-box")
 
     val isChecked: Boolean get() = checkedAt != null
-    val supportsNativeTunnelCheck: Boolean get() = protocol.uppercase(Locale.ROOT) in setOf("SOCKS4", "SOCKS5", "HTTP", "HTTPS", "VLESS", "VMESS", "TROJAN", "SHADOWSOCKS", "HYSTERIA", "HYSTERIA2", "TUIC", "ANYTLS", "WIREGUARD", "SSH")
+    val supportsNativeTunnelCheck: Boolean get() = protocol.uppercase(Locale.ROOT) in setOf("VLESS", "VMESS", "TROJAN", "SHADOWSOCKS", "SOCKS5", "HYSTERIA2")
     /** Retry unverified native-protocol endpoints after 10 minutes; TCP reachability is not completion. */
     val needsNativeTunnelCheck: Boolean get() = supportsNativeTunnelCheck && !isTunnelVerified &&
         (checkedAt == null || System.currentTimeMillis() - checkedAt >= 10 * 60 * 1000L)
