@@ -20,10 +20,40 @@ import javax.net.ssl.HttpsURLConnection
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Proxy as JavaProxy
 
+internal data class ProxyExitGeo(
+    val country: String,
+    val countryCode: String,
+    val city: String
+)
+
+internal fun parseProxyExitGeo(provider: String, json: JSONObject): ProxyExitGeo? {
+    val country: String
+    val code: String
+    val city: String
+    when (provider) {
+        "ipwho.is" -> {
+            if (!json.optBoolean("success")) return null
+            country = json.optString("country").trim()
+            code = json.optString("country_code").trim().uppercase(java.util.Locale.ROOT)
+            city = json.optString("city").trim().takeUnless { it == "null" }.orEmpty()
+        }
+        "ipapi.co" -> {
+            if (json.optBoolean("error")) return null
+            country = json.optString("country_name").trim()
+            code = json.optString("country_code").trim().uppercase(java.util.Locale.ROOT)
+            city = json.optString("city").trim().takeUnless { it == "null" }.orEmpty()
+        }
+        else -> return null
+    }
+    if (country.isBlank() || code.length != 2 || !code.all { it in 'A'..'Z' }) return null
+    return ProxyExitGeo(country, code, city)
+}
+
 internal data class SingBoxProbeResult(
     val latencyMs: Int,
     val downloadMbps: Double?,
-    val serviceStatuses: Map<String, Int?>
+    val serviceStatuses: Map<String, Int?>,
+    val exitGeo: ProxyExitGeo? = null
 )
 
 internal class SingBoxProbeEngine(context: Context) : Closeable {
@@ -77,7 +107,10 @@ internal class SingBoxProbeEngine(context: Context) : Closeable {
             services["Telegram"] = runCatching { requestStatus(proxy, "https://web.telegram.org/a/") }.getOrNull()
 
             val speed = runCatching { measureDownloadMbps(proxy) }.getOrNull()
-            SingBoxProbeResult(latency, speed, services)
+            // GeoIP is queried through the candidate tunnel, so the location reflects
+            // the actual egress IP rather than the proxy server's DNS address.
+            val exitGeo = runCatching { lookupExitGeo(proxy) }.getOrNull()
+            SingBoxProbeResult(latency, speed, services, exitGeo)
         } finally {
             runCatching { server.javaClass.getMethod("closeService").invoke(server) }
         }
@@ -297,6 +330,33 @@ internal class SingBoxProbeEngine(context: Context) : Closeable {
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun lookupExitGeo(proxy: Proxy): ProxyExitGeo? {
+        val providers = listOf(
+            "ipwho.is" to "https://ipwho.is/?fields=success,country,country_code,city",
+            "ipapi.co" to "https://ipapi.co/json/"
+        )
+        for ((provider, address) in providers) {
+            val connection = runCatching {
+                URL(address).openConnection(proxy) as HttpsURLConnection
+            }.getOrNull() ?: continue
+            try {
+                connection.connectTimeout = 4500
+                connection.readTimeout = 5500
+                connection.instanceFollowRedirects = true
+                connection.useCaches = false
+                connection.setRequestProperty("User-Agent", "Scaner-Proxy-X/1.11")
+                if (connection.responseCode !in 200..299) continue
+                val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().take(16_384) }
+                parseProxyExitGeo(provider, JSONObject(body))?.let { return it }
+            } catch (_: Exception) {
+                // Try the independent provider below.
+            } finally {
+                connection.disconnect()
+            }
+        }
+        return null
     }
 
     private fun measureDownloadMbps(proxy: Proxy): Double? {
