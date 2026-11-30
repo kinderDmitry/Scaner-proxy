@@ -770,7 +770,7 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
             return
         }
         sourceStatus = "Подключаемся к открытым источникам"
-        sourceProgress = "Потоковый поиск · sing-box проверяет туннель, сервисы и скорость · 12 параллельных проверок"
+        sourceProgress = "Потоковый поиск · sing-box проверяет туннель, сервисы и скорость · последовательная безопасная проверка sing-box"
         scope.launch {
             val savedFavorites = withContext(Dispatchers.IO) { repo.loadFavorites() }
             val channel = Channel<ProxyItem>(capacity = 128)
@@ -835,7 +835,9 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
             var discoveredCount = 0
             var checkedCount = 0
             var verifiedCount = 0
-            val workers = List(12) {
+            // SingBoxProbeEngine serializes native service lifecycle; one worker avoids
+            // twelve blocked IO callers competing for the same native CommandServer.
+            val workers = List(1) {
                 scope.launch {
                     for (candidate in channel) {
                         try {
@@ -851,6 +853,8 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
                             if (checkedCount % 20 == 0) {
                                 sourceProgress = "Найдено $discoveredCount · проверено $checkedCount · рабочих $verifiedCount · очередь $checkingCount"
                             }
+                        } catch (error: LinkageError) {
+                            errorMessage = "Ошибка нативного движка sing-box: ${error.message?.take(90) ?: error.javaClass.simpleName}"
                         } catch (error: Exception) {
                             if (error is kotlinx.coroutines.CancellationException) throw error
                             errorMessage = "Ошибка сохранения/проверки узла: ${error.message?.take(90) ?: "неизвестная ошибка"}"
@@ -927,6 +931,14 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
                         "Источники не содержат новых уникальных конфигураций выбранных протоколов."
                     }
                 }
+            } catch (error: LinkageError) {
+                channel.close()
+                geoChannel.close()
+                publishSignals.close()
+                geoWorker.cancel()
+                workers.forEach { it.cancel() }
+                sourceStatus = "Ошибка нативного движка sing-box"
+                errorMessage = "Сканирование остановлено: ${error.message?.take(100) ?: error.javaClass.simpleName}"
             } catch (error: Exception) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 channel.close()
