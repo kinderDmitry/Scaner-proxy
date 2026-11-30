@@ -30,4 +30,12 @@ class ServiceCheckSummaryTest {
         )
         assertTrue(summary.contains("Telegram ✗ HTTP 503"))
     }
+
+    @Test
+    fun cardStatusParserDistinguishesServiceStates() {
+        val status = "Проверен через HTTPS-туннель · YouTube ✓ · Instagram ✗ HTTP 403 · Telegram ❗ нет ответа"
+        assertEquals("✓", serviceStatusForDisplay(status, "YouTube"))
+        assertEquals("✗", serviceStatusForDisplay(status, "Instagram"))
+        assertEquals("—", serviceStatusForDisplay(status, "Telegram"))
+    }
 }
