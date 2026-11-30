@@ -17,14 +17,14 @@ class SingBoxOutboundFactoryTest {
         assertNotNull(outbound)
         assertEquals("vless", outbound!!.getString("type"))
         assertEquals("11111111-1111-4111-8111-111111111111", outbound.getString("uuid"))
-        assertEquals("reality", outbound.getJSONObject("tls").getJSONObject("reality").getString("short_id").let { if (it == "abcd") "reality" else "" })
+        assertEquals("abcd", outbound.getJSONObject("tls").getJSONObject("reality").getString("short_id"))
         assertEquals("ws", outbound.getJSONObject("transport").getString("type"))
     }
 
     @Test
     fun convertsVmessWebSocketTls() {
         val json = """{"v":"2","ps":"vmess","add":"vmess.example","port":"443","id":"11111111-1111-4111-8111-111111111111","aid":"0","scy":"auto","net":"ws","tls":"tls","sni":"cdn.example","path":"/ws","host":"cdn.example"}"""
-        val encoded = android.util.Base64.encodeToString(json.toByteArray(), android.util.Base64.NO_WRAP)
+        val encoded = java.util.Base64.getEncoder().withoutPadding().encodeToString(json.toByteArray())
         val outbound = singBoxOutboundForProbe(item("VMESS", "vmess://$encoded"))
         assertNotNull(outbound)
         assertEquals("vmess", outbound!!.getString("type"))
