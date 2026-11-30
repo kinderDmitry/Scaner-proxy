@@ -208,7 +208,7 @@ class GeoTests(unittest.TestCase):
         self.assertEqual(count, 1)
         self.assertEqual(len(verified), 1)
         self.assertEqual(verified[0]["latencyMs"], 42)
-        probe.assert_called_once()
+        probe.assert_not_called()
 
     def test_verify_records_does_not_reuse_cache_for_private_host(self):
         raw_uri = "vless://11111111-1111-4111-8111-111111111111@private.example:443"
@@ -225,7 +225,7 @@ class GeoTests(unittest.TestCase):
             )
         self.assertEqual(count, 1)
         self.assertEqual(verified, [])
-        probe.assert_not_called()
+        probe.assert_called_once()
 
 class VerificationTests(unittest.TestCase):
     def test_public_scanner_verification_ignores_socks_and_keeps_only_vless(self):
