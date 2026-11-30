@@ -104,7 +104,7 @@ internal class SingBoxProbeEngine(context: Context) : Closeable {
             val services = linkedMapOf<String, Int?>()
             services["YouTube"] = runCatching { requestStatus(proxy, "https://www.youtube.com/generate_204") }.getOrNull()
             services["Instagram"] = runCatching { requestStatus(proxy, "https://www.instagram.com/robots.txt") }.getOrNull()
-            services["Telegram"] = runCatching { requestStatus(proxy, "https://web.telegram.org/a/") }.getOrNull()
+            services["Telegram Web"] = runCatching { requestStatus(proxy, "https://web.telegram.org/a/") }.getOrNull()
 
             val speed = runCatching { measureDownloadMbps(proxy) }.getOrNull()
             // GeoIP is queried through the candidate tunnel, so the location reflects
