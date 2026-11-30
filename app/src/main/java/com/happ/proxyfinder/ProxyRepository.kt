@@ -123,6 +123,13 @@ internal fun formatServiceCheckSummary(statuses: Map<String, Int?>): String {
     }
 }
 
+internal fun serviceStatusForDisplay(checkStatus: String, service: String): String = when {
+    checkStatus.contains("$service ✓") -> "✓"
+    checkStatus.contains("$service ✗") -> "✕"
+    checkStatus.contains("$service ❗") -> "!"
+    else -> "—"
+}
+
 class ProxyRepository(private val context: Context) {
     private val prefs = context.getSharedPreferences("proxy_finder", Context.MODE_PRIVATE)
     private val store = ProxyStore(context)
