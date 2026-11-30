@@ -63,7 +63,7 @@ class WebsiteScriptTests(unittest.TestCase):
     def test_upload_accepts_plain_text_proxy_lists(self):
         html = (ROOT / "website" / "index.html").read_text(encoding="utf-8")
         self.assertIn("accept=".replace("=", "=\".json,.txt,.list,application/json,text/plain\""), html)
-        self.assertIn("TXT-файл должен содержать ссылки", html)
+        self.assertIn("TXT-файл должен содержать поддерживаемые ссылки", html)
         self.assertIn("parsed = { configs: lines }", html)
 
     def test_upload_help_documents_happ_socks_uri_formats(self):
