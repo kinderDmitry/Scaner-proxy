@@ -141,6 +141,10 @@ internal fun isEligibleProxyProbeNetwork(
 
 
 class ProxyRepository(private val context: Context) {
+    private val singBoxProbeEngine by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        SingBoxProbeEngine(context.applicationContext)
+    }
+
     private val prefs = context.getSharedPreferences("proxy_finder", Context.MODE_PRIVATE)
     private val store = ProxyStore(context)
 
@@ -568,59 +572,41 @@ class ProxyRepository(private val context: Context) {
     /** End-to-end protocol probe. TCP reachability is never treated as a working tunnel. */
     suspend fun check(item: ProxyItem): ProxyItem = withContext(Dispatchers.IO) {
         val checkedAt = System.currentTimeMillis()
-        if (item.port !in 1..65535) return@withContext item.copy(checkStatus = "Неверный порт", latencyMs = null, checkedAt = checkedAt)
-        if (!item.supportsNativeTunnelCheck) return@withContext item.copy(
-            checkStatus = "Туннель не проверен: протокол ${item.protocol} пока не поддерживается нативным тестером",
-            latencyMs = null, checkedAt = checkedAt
-        )
-        if (item.protocol.equals("VLESS", true) && VlessTcpTls.parse(item.rawConfig) == null) return@withContext item.copy(
-            checkStatus = "Туннель не проверен: для VLESS требуется поддерживаемый профиль TCP + TLS",
-            latencyMs = null, checkedAt = checkedAt
-        )
+        if (item.port !in 1..65535) {
+            return@withContext item.copy(checkStatus = "Неверный порт", latencyMs = null, downloadMbps = null, checkedAt = checkedAt)
+        }
         try {
-            val targets = listOf("www.gstatic.com" to "/generate_204", "cp.cloudflare.com" to "/generate_204")
-            var lastStatus: Int? = null
-            var lastError: Exception? = null
-            for ((targetHost, targetPath) in targets) {
-                // Measure each successful URL-test independently. A failed Google attempt must
-                // not be added to the Cloudflare latency shown to the user.
-                val attemptStarted = System.nanoTime()
-                try {
-                    val status = probeHttp204(item, targetHost, 443, targetPath)
-                    if (status == 204) {
-                        val elapsed = ((System.nanoTime() - attemptStarted) / 1_000_000).toInt().coerceAtLeast(1)
-                        val serviceStatuses = listOf(
-                            "YouTube" to ("www.youtube.com" to "/generate_204"),
-                            "Instagram" to ("www.instagram.com" to "/robots.txt"),
-                            // Telegram's unauthenticated getMe endpoint correctly returns HTTP 401.
-                            "Telegram" to ("api.telegram.org" to "/getMe")
-                        ).associate { (name, target) ->
-                            name to runCatching { probeHttp204(item, target.first, 443, target.second) }.getOrNull()
-                        }
-                        val serviceSummary = formatServiceCheckSummary(serviceStatuses)
-                        return@withContext item.copy(
-                            checkStatus = "Проверен через HTTPS-туннель · $serviceSummary",
-                            latencyMs = elapsed,
-                            checkedAt = checkedAt
-                        )
-                    }
-                    lastStatus = status
-                } catch (error: Exception) {
-                    if (error is kotlinx.coroutines.CancellationException) throw error
-                    lastError = error
-                }
-            }
-            if (lastStatus != null) throw java.io.IOException("Проверка generate_204 вернула HTTP $lastStatus")
-            throw lastError ?: java.io.IOException("Нет ответа от контрольных серверов")
+            val result = singBoxProbeEngine.check(item)
+            val summary = formatServiceCheckSummary(result.serviceStatuses)
+            item.copy(
+                checkStatus = buildString {
+                    append("Проверен через sing-box · HTTP 204 · ")
+                    append(summary)
+                    result.downloadMbps?.let { append(" · скорость ").append(String.format(Locale.US, "%.2f", it)).append(" Мбит/с") }
+                },
+                latencyMs = result.latencyMs,
+                downloadMbps = result.downloadMbps,
+                checkedAt = checkedAt
+            )
         } catch (error: Exception) {
             if (error is kotlinx.coroutines.CancellationException) throw error
-            val tcp = runCatching {
-                probeSocketFactory().createSocket().use { socket -> socket.connect(InetSocketAddress(item.host, item.port), 1800) }
+            val reason = error.message?.take(100)?.ifBlank { null } ?: error.javaClass.simpleName
+            val tcpReachable = runCatching {
+                probeSocketFactory().createSocket().use { socket ->
+                    socket.connect(InetSocketAddress(item.host, item.port), 1800)
+                }
                 true
             }.getOrDefault(false)
-            val reason = error.message?.take(90)?.ifBlank { null } ?: error.javaClass.simpleName
-            if (tcp) item.copy(checkStatus = "TCP доступен · HTTPS-туннель не подтверждён: $reason", latencyMs = null, checkedAt = checkedAt)
-            else item.copy(checkStatus = "Проверка не пройдена: $reason", latencyMs = null, checkedAt = checkedAt)
+            item.copy(
+                checkStatus = if (tcpReachable) {
+                    "TCP доступен · sing-box HTTPS-туннель не подтверждён: $reason"
+                } else {
+                    "Проверка sing-box не пройдена: $reason"
+                },
+                latencyMs = null,
+                downloadMbps = null,
+                checkedAt = checkedAt
+            )
         }
     }
 
@@ -1673,17 +1659,18 @@ data class ProxyItem(
     val title: String = "",
     val country: String = "",
     val countryCode: String = "",
-    val city: String = ""
+    val city: String = "",
+    val downloadMbps: Double? = null
 ) {
     /** True only when the endpoint passed the protocol-aware probe or its TCP port answered. */
     val isTcpReachable: Boolean get() =
         checkStatus.startsWith("TCP доступен") || isTunnelVerified
 
     /** A real HTTP 204 round-trip through a supported proxy protocol; raw TCP checks do not qualify. */
-    val isTunnelVerified: Boolean get() = checkStatus.startsWith("Проверен через generate_204") || checkStatus.startsWith("Проверен через HTTPS-туннель")
+    val isTunnelVerified: Boolean get() = checkStatus.startsWith("Проверен через generate_204") || checkStatus.startsWith("Проверен через HTTPS-туннель") || checkStatus.startsWith("Проверен через sing-box")
 
     val isChecked: Boolean get() = checkedAt != null
-    val supportsNativeTunnelCheck: Boolean get() = protocol.uppercase(Locale.ROOT) in setOf("SOCKS4", "SOCKS5", "HTTP", "HTTPS", "VLESS")
+    val supportsNativeTunnelCheck: Boolean get() = protocol.uppercase(Locale.ROOT) in setOf("SOCKS4", "SOCKS5", "HTTP", "HTTPS", "VLESS", "VMESS", "TROJAN", "SHADOWSOCKS", "HYSTERIA", "HYSTERIA2", "TUIC", "ANYTLS", "WIREGUARD", "SSH")
     /** Retry unverified native-protocol endpoints after 10 minutes; TCP reachability is not completion. */
     val needsNativeTunnelCheck: Boolean get() = supportsNativeTunnelCheck && !isTunnelVerified &&
         (checkedAt == null || System.currentTimeMillis() - checkedAt >= 10 * 60 * 1000L)
@@ -1706,34 +1693,8 @@ data class ProxyItem(
 
 /** Builds a sing-box outbound only when the complete proxy tunnel was verified. */
 internal fun singBoxOutboundForVerified(item: ProxyItem): JSONObject? {
-    if (!item.isExportReady || item.latencyMs == null || item.checkedAt == null) return null
-    val raw = item.rawConfig.trim()
-    val outbound = JSONObject().put("tag", "proxy-${item.id}").put("server", item.host).put("server_port", item.port)
-    when (item.protocol.uppercase(Locale.ROOT)) {
-        "SOCKS4", "SOCKS5" -> {
-            outbound.put("type", "socks").put("version", if (item.protocol.equals("SOCKS4", true)) "4" else "5")
-            parseProxyCredentials(raw)?.let { (username, password) ->
-                outbound.put("username", username)
-                if (item.protocol.equals("SOCKS5", true)) outbound.put("password", password)
-            }
-        }
-        "HTTP", "HTTPS" -> {
-            outbound.put("type", "http")
-            parseProxyCredentials(raw)?.let { (username, password) ->
-                outbound.put("username", username).put("password", password)
-            }
-            if (item.protocol.equals("HTTPS", true)) outbound.put("tls", JSONObject().put("enabled", true).put("server_name", item.host))
-        }
-        "VLESS" -> {
-            val config = VlessTcpTls.parse(raw) ?: return null
-            if (!config.host.equals(item.host, true) || config.port != item.port) return null
-            outbound.put("type", "vless").put("uuid", config.id.toString()).put("network", "tcp")
-                .put("tls", JSONObject().put("enabled", true).put("server_name", config.serverName))
-        }
-        else -> return null
-    }
-    if (outbound.optString("type").isBlank()) return null
-    return outbound
+    if (!item.isExportReady) return null
+    return singBoxOutboundForProbe(item)
 }
 
 /** Standard sing-box profile for Hiddify; only verified and representable nodes are included. */
