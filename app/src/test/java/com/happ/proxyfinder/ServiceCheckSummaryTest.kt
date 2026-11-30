@@ -7,10 +7,27 @@ class ServiceCheckSummaryTest {
     @Test
     fun reportsAccessibleBlockedAndUnavailableServicesSeparately() {
         val summary = formatServiceCheckSummary(
-            mapOf("YouTube" to 204, "Instagram" to 403, "ChatGPT" to null)
+            mapOf("YouTube" to 204, "Instagram" to 403, "Telegram" to null)
         )
         assertTrue(summary.contains("YouTube ✓"))
         assertTrue(summary.contains("Instagram ✗ HTTP 403"))
-        assertTrue(summary.contains("ChatGPT ❗ нет ответа"))
+        assertTrue(summary.contains("Telegram ❗ нет ответа"))
+        assertTrue(!summary.contains("ChatGPT"))
+    }
+
+    @Test
+    fun telegramUnauthorizedApiResponseStillConfirmsReachability() {
+        val summary = formatServiceCheckSummary(
+            mapOf("YouTube" to 204, "Instagram" to 200, "Telegram" to 401)
+        )
+        assertTrue(summary.contains("Telegram ✓"))
+    }
+
+    @Test
+    fun telegramServerErrorsAreNotReportedAsWorking() {
+        val summary = formatServiceCheckSummary(
+            mapOf("YouTube" to 204, "Instagram" to 200, "Telegram" to 503)
+        )
+        assertTrue(summary.contains("Telegram ✗ HTTP 503"))
     }
 }
