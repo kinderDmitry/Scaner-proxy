@@ -122,7 +122,7 @@ class ProxyItemTest {
         assertEquals("secret", outbounds.getJSONObject(0).getString("password"))
         assertEquals("vless", outbounds.getJSONObject(1).getString("type"))
         assertEquals("00000000-0000-0000-0000-000000000000", outbounds.getJSONObject(1).getString("uuid"))
-        assertEquals("proxy-socks-node", config.getJSONObject("route").getString("final"))
+        assertEquals("probe-socks-node", config.getJSONObject("route").getString("final"))
     }
 
     @Test
@@ -246,9 +246,9 @@ class ProxyItemTest {
     fun nativeTunnelCheckCapabilityIsExplicit() {
         assertTrue(item("Не проверен", null).supportsNativeTunnelCheck)
         val vless = ProxyItem("v", "example.com", 443, "VLESS", "test", "vless://id@example.com:443")
-        val ss = ProxyItem("s", "example.com", 443, "Shadowsocks", "test", "ss://encoded")
+        val ssr = ProxyItem("s", "example.com", 443, "ShadowsocksR", "test", "ssr://encoded")
         assertTrue(vless.supportsNativeTunnelCheck)
-        assertFalse(ss.supportsNativeTunnelCheck)
+        assertFalse(ssr.supportsNativeTunnelCheck)
     }
 
     @Test
@@ -574,11 +574,15 @@ class ProxyItemTest {
 
     @org.junit.Test
     fun searchProtocolAllowlistContainsOnlyTypesVerifiedAsCommonToHappAndHiddify() {
-        assertEquals(setOf("VLESS", "SOCKS5"), SupportedProxyProtocols.toSet())
+        assertEquals(
+            setOf("VLESS", "VMESS", "TROJAN", "SHADOWSOCKS", "HYSTERIA", "HYSTERIA2",
+                "TUIC", "ANYTLS", "WIREGUARD", "SOCKS5", "HTTP", "HTTPS", "SSH"),
+            SupportedProxyProtocols.toSet()
+        )
         assertTrue(isSupportedByBothApps("vless"))
         assertTrue(isSupportedByBothApps("socks5"))
-        assertFalse(isSupportedByBothApps("vmess"))
-        assertFalse(isSupportedByBothApps("http"))
+        assertTrue(isSupportedByBothApps("vmess"))
+        assertTrue(isSupportedByBothApps("http"))
         assertFalse(isSupportedByBothApps("socks4"))
     }
 
