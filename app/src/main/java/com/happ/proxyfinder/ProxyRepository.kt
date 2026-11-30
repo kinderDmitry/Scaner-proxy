@@ -586,6 +586,9 @@ class ProxyRepository(private val context: Context) {
                 },
                 latencyMs = result.latencyMs,
                 downloadMbps = result.downloadMbps,
+                country = result.exitGeo?.country ?: item.country,
+                countryCode = result.exitGeo?.countryCode ?: item.countryCode,
+                city = result.exitGeo?.city ?: item.city,
                 checkedAt = checkedAt
             )
         } catch (error: Exception) {
@@ -796,7 +799,9 @@ class ProxyRepository(private val context: Context) {
         // Do not cap the whole run at 120 entries: large scans must eventually
         // resolve every unique endpoint. Concurrency is bounded to protect APIs.
         val candidates = items.asSequence()
-            .filter { it.city.isBlank() && it.host.isNotBlank() }
+            // Verified nodes already carry GeoIP from their real exit IP. Do not
+            // replace it with the location of the proxy endpoint itself.
+            .filter { it.countryCode.isBlank() && it.city.isBlank() && it.host.isNotBlank() }
             .distinctBy { it.host.lowercase(Locale.ROOT) }
             .filter { cached[it.host]?.third.isNullOrBlank() }
             .toList()
@@ -888,6 +893,9 @@ class ProxyRepository(private val context: Context) {
         prefs.edit().putString("geo_cache", cacheJson.toString()).apply()
 
         val resolved = items.map { item ->
+            // Preserve exit-IP GeoIP from the tested tunnel; endpoint-host GeoIP is only
+            // a fallback for records that have no country code at all.
+            if (item.countryCode.isNotBlank()) return@map item
             val geo = allGeo[item.host] ?: return@map item
             item.copy(country = item.country.ifBlank { geo.first },
                 countryCode = item.countryCode.ifBlank { geo.second }, city = item.city.ifBlank { geo.third })
