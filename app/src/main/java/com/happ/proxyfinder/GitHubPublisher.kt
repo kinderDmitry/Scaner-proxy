@@ -31,10 +31,10 @@ internal data class GitHubDeviceAuthorization(
 
 internal data class GitHubPublishResult(val commitSha: String, val uploadedCount: Int)
 
-internal fun selectVlessForPublication(items: Iterable<ProxyItem>, limit: Int): List<ProxyItem> {
+internal fun selectVerifiedForPublication(items: Iterable<ProxyItem>, limit: Int): List<ProxyItem> {
     require(limit in 1..500) { "Количество конфигураций должно быть от 1 до 500." }
     return rankExportableProxies(items)
-        .filter { it.protocol.equals("VLESS", ignoreCase = true) }
+        .filter { singBoxOutboundForProbe(it) != null }
         .take(limit)
 }
 
@@ -125,7 +125,7 @@ gvlzQSpXKkeq1vtZwT7FzJUWU9PO3/b+8Fd3KHINwc//AgMBAAE=
         val sha = if (existing.first == 200) JSONObject(existing.second).optString("sha") else ""
         if (existing.first == 200) check(sha.isNotBlank()) { "GitHub не вернул SHA предыдущей загрузки." }
         val body = JSONObject()
-            .put("message", "Publish verified VLESS catalog from Scaner Proxy X Android")
+            .put("message", "Publish verified multi-protocol HAPP catalog from Scaner Proxy X Android")
             .put("content", Base64.encodeToString((envelope.toString(2) + "\n").toByteArray(Charsets.UTF_8), Base64.NO_WRAP))
             .put("branch", "main")
         if (sha.isNotBlank()) body.put("sha", sha)
