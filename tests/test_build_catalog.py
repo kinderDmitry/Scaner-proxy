@@ -146,6 +146,30 @@ class FeedParsingTests(unittest.TestCase):
         self.assertEqual(records, [("SOCKS5 public list", "socks5://8.8.8.8:1080")])
 
 
+    def test_lookup_geo_via_proxy_uses_candidate_tunnel(self):
+        response = SimpleNamespace(
+            returncode=0,
+            stdout=json.dumps({"success": True, "country": "Germany", "country_code": "DE", "city": "Nuremberg"})
+        )
+        with patch.object(mod.subprocess, "run", return_value=response) as run:
+            geo = mod.lookup_geo_via_proxy(12345)
+        self.assertEqual(geo, {"country": "Germany", "countryCode": "DE", "city": "Nuremberg"})
+        command = run.call_args.args[0]
+        self.assertIn("--proxy", command)
+        self.assertIn("socks5h://127.0.0.1:12345", command)
+
+    def test_lookup_geo_via_proxy_falls_back_to_second_provider(self):
+        failed = SimpleNamespace(returncode=1, stdout="")
+        fallback = SimpleNamespace(
+            returncode=0,
+            stdout=json.dumps({"country_name": "Germany", "country_code": "DE", "city": "Nuremberg"})
+        )
+        with patch.object(mod.subprocess, "run", side_effect=[failed, fallback]) as run:
+            geo = mod.lookup_geo_via_proxy(12345)
+        self.assertEqual(geo["countryCode"], "DE")
+        self.assertEqual(geo["city"], "Nuremberg")
+        self.assertEqual(run.call_count, 2)
+
 class GeoTests(unittest.TestCase):
     def test_subscription_name_replaces_feed_label_with_location_only(self):
         uri = "vless://uuid@example.com:443?security=tls#old-feed-name"
