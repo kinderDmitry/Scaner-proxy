@@ -769,11 +769,38 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
             return
         }
         sourceStatus = "Подключаемся к открытым источникам"
-        sourceProgress = "Потоковый поиск · HTTPS-туннель проверяется сразу при обнаружении · 12 параллельных проверок"
+        sourceProgress = "Потоковый поиск · sing-box проверяет туннель, сервисы и скорость · 12 параллельных проверок"
         scope.launch {
             val savedFavorites = withContext(Dispatchers.IO) { repo.loadFavorites() }
             val channel = Channel<ProxyItem>(capacity = 128)
             val geoChannel = Channel<ProxyItem>(capacity = 256)
+            val publishSignals = Channel<Unit>(capacity = Channel.CONFLATED)
+            val publisherWorker = scope.launch(Dispatchers.IO) {
+                for (ignored in publishSignals) {
+                    // Coalesce nearby successful nodes into one atomic catalogue update.
+                    delay(12_000)
+                    while (publishSignals.tryReceive().isSuccess) Unit
+                    if (!githubPublisher.isConnected()) continue
+                    try {
+                        val limit = context.getSharedPreferences("proxy_finder", 0)
+                            .getInt("github_publish_limit", 50).coerceIn(1, 500)
+                        val selected = selectVerifiedForPublication(repo.loadSnapshot(5000), limit)
+                        if (selected.isEmpty()) continue
+                        val geo = repo.resolveCountries(selected) { geoItem ->
+                            repo.saveSnapshot(listOf(geoItem))
+                        }
+                        val payload = withContext(Dispatchers.Default) { buildSiteUploadJson(geo) }
+                        val result = githubPublisher.publish(payload, selected.size)
+                        withContext(Dispatchers.Main) {
+                            sourceProgress = "Автопубликация HAPP · в подписке ${result.uploadedCount} рабочих прокси · commit ${result.commitSha.take(7)}"
+                        }
+                    } catch (publishError: Exception) {
+                        withContext(Dispatchers.Main) {
+                            sourceProgress = "Автопубликация GitHub: ${publishError.message?.take(100) ?: "ошибка"}"
+                        }
+                    }
+                }
+            }
             val geoWorker = scope.launch(Dispatchers.IO) {
                 val pendingGeo = ArrayList<ProxyItem>(20)
                 suspend fun resolveGeoBatch(batch: List<ProxyItem>) {
@@ -803,6 +830,7 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
                         try {
                             val checked = repo.check(candidate)
                             withContext(Dispatchers.IO) { repo.saveSnapshot(listOf(checked)) }
+                            if (checked.isExportReady && githubPublisher.isConnected()) publishSignals.trySend(Unit)
                             val previous = allItems.firstOrNull { it.rawConfig.trim() == checked.rawConfig.trim() }
                             val merged = checked.copy(favorite = previous?.favorite ?: (checked.id in savedFavorites))
                             allItems = (allItems.filterNot { it.rawConfig.trim() == checked.rawConfig.trim() } + merged).takeLast(5000)
@@ -848,6 +876,8 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
                 workers.joinAll()
                 geoChannel.close()
                 geoWorker.join()
+                publishSignals.close()
+                publisherWorker.join()
                 val latest = withContext(Dispatchers.IO) { repo.loadSnapshot(5000) }
                 // Resolve IP geolocation after discovery; update cards and persist each result immediately.
                 geoLoading = true
@@ -874,22 +904,7 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
                 sourceStatus = "Поиск, проверка и геолокация завершены"
                 sourceProgress = "Найдено $discoveredCount · проверено $checkedCount · рабочих $verifiedCount · всего в базе $totalStoredCount"
                 if (githubPublisher.isConnected()) {
-                    val publishLimit = context.getSharedPreferences("proxy_finder", 0)
-                        .getInt("github_publish_limit", 50).coerceIn(1, 500)
-                    val publishCandidates = selectVlessForPublication(allItems, publishLimit)
-                    if (publishCandidates.isNotEmpty()) {
-                        try {
-                            sourceProgress += " · автоматическая публикация VLESS…"
-                            val publishGeo = repo.resolveCountries(publishCandidates) { }
-                            val publishJson = withContext(Dispatchers.Default) { buildSiteUploadJson(publishGeo) }
-                            val published = githubPublisher.publish(publishJson, publishCandidates.size)
-                            sourceProgress += " · GitHub: опубликовано " + published.uploadedCount + " VLESS"
-                        } catch (publishError: Exception) {
-                            sourceProgress += " · ошибка GitHub: " + (publishError.message?.take(100) ?: "неизвестная ошибка")
-                        }
-                    } else {
-                        sourceProgress += " · нет проверенных VLESS для публикации"
-                    }
+                    sourceProgress += " · автоматическая публикация HAPP завершена"
                 }
                 if (fetched.sourceErrors.isNotEmpty()) {
                     sourceProgress += " · ошибок источников: ${fetched.sourceErrors.size}"
@@ -905,6 +920,8 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 channel.close()
                 geoChannel.close()
+                publishSignals.close()
+                publisherWorker.cancel()
                 geoWorker.cancel()
                 workers.forEach { it.cancel() }
                 sourceStatus = "Потоковое сканирование прервано"
@@ -912,6 +929,8 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
             } finally {
                 channel.close()
                 geoChannel.close()
+                publishSignals.close()
+                publisherWorker.cancel()
                 geoWorker.cancel()
                 workers.forEach { it.cancel() }
                 loading = false
@@ -980,10 +999,9 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
             item(key = "githubPublisher") {
                 var connected by remember { mutableStateOf(githubPublisher.isConnected()) }
                 var authBusy by remember { mutableStateOf(false) }
-                var publishBusy by remember { mutableStateOf(false) }
                 var deviceCode by remember { mutableStateOf<GitHubDeviceAuthorization?>(null) }
                 var authStatus by remember { mutableStateOf(if (connected) "GitHub подключён · публикация доступна" else "Подключи GitHub для публикации") }
-                var publishStatus by remember { mutableStateOf("Постоянная ссылка HAPP: " + GitHubPublisher.SUBSCRIPTION_URL) }
+                var publishStatus by remember { mutableStateOf("Публикация выполняется автоматически после проверки прокси.") }
                 var publishLimit by remember {
                     mutableIntStateOf(context.getSharedPreferences("proxy_finder", 0).getInt("github_publish_limit", 50).coerceIn(1, 500))
                 }
@@ -1064,7 +1082,7 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
                         }
                     }
                     if (connected) {
-                        Text("Количество VLESS-конфигураций: " + publishLimit, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Количество прокси в подписке: " + publishLimit, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Slider(
                             value = publishLimit.toFloat(),
                             onValueChange = { next ->
@@ -1074,39 +1092,8 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
                             valueRange = 1f..500f,
                             steps = 498
                         )
-                        Text("В подписку попадут только подтверждённые VLESS-туннели. Если рабочих узлов меньше выбранного лимита, будут опубликованы все доступные.", color = TextMuted, fontSize = 11.sp, lineHeight = 15.sp)
-                        Button(
-                            onClick = {
-                                if (publishBusy) return@Button
-                                val selected = selectVlessForPublication(allItems, publishLimit)
-                                if (selected.isEmpty()) {
-                                    publishStatus = "Нет проверенных VLESS-конфигураций для публикации."
-                                } else {
-                                    publishBusy = true
-                                    publishStatus = "Подготавливаем " + selected.size + " узлов…"
-                                    scope.launch {
-                                        try {
-                                            val geo = repo.resolveCountries(selected) { }
-                                            val payload = withContext(Dispatchers.Default) { buildSiteUploadJson(geo) }
-                                            val result = githubPublisher.publish(payload, selected.size)
-                                            publishStatus = "Опубликовано: " + result.uploadedCount + " VLESS · commit " + result.commitSha.take(7) + ". GitHub Actions запустит проверку."
-                                        } catch (error: Exception) {
-                                            publishStatus = "Ошибка публикации: " + (error.message ?: "неизвестная ошибка")
-                                        } finally {
-                                            publishBusy = false
-                                        }
-                                    }
-                                }
-                            },
-                            enabled = !publishBusy && !loading && connected,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentCyan.copy(alpha = 0.16f), contentColor = TextPrimary)
-                        ) {
-                            if (publishBusy) CircularProgressIndicator(Modifier.size(17.dp), color = AccentCyan, strokeWidth = 2.dp)
-                            else Icon(Icons.Default.Download, null, tint = AccentCyan)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Опубликовать проверенные VLESS")
-                        }
+                        Text("Только проверенные прокси поддерживаемых HAPP-протоколов. Подписка обновляется автоматически по мере проверки, без ручной отправки списка.", color = TextMuted, fontSize = 11.sp, lineHeight = 15.sp)
+                        Text("Автоматическое пополнение включено · ссылка подписки остаётся постоянной.", color = Green, fontSize = 11.sp, lineHeight = 15.sp)
                         TextButton(onClick = {
                             githubPublisher.disconnect()
                             connected = false
