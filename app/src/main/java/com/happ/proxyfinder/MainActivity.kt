@@ -1337,7 +1337,7 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
                         Text("$pendingNative узлов поддерживаемых HAPP-протоколов требуют проверки или повторной проверки", fontSize = 11.sp, color = TextMuted)
                     }
                 }
-                Text("Каждый узел проверяется через sing-box: реальный HTTPS-туннель, YouTube, Instagram, Telegram Web и замер загрузки. Неподдерживаемые форматы отклоняются.", color = TextMuted, fontSize = 11.sp, lineHeight = 14.sp)
+                Text("Каждый узел проверяется через sing-box: реальный HTTPS-туннель, YouTube, Instagram, Telegram и замер загрузки. Неподдерживаемые форматы отклоняются.", color = TextMuted, fontSize = 11.sp, lineHeight = 14.sp)
             }
             item(key = "resultHeader") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1624,14 +1624,14 @@ private fun ProxyCard(item: ProxyItem, onFavorite: () -> Unit, onCheck: () -> Un
             }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                listOf("YouTube", "Instagram", "Telegram Web").forEach { service ->
+                listOf("YouTube", "Instagram", "Telegram").forEach { service ->
                     val result = serviceStatusForDisplay(item.checkStatus, service)
                     val tint = when (result) {
                         "✓" -> Green
                         "✕", "!" -> Red
                         else -> TextMuted
                     }
-                    Tag("${if (service == "Telegram Web") "TG Web" else service} $result", tint.copy(alpha = 0.10f), tint)
+                    Tag("${if (service == "Telegram") "TG" else service} $result", tint.copy(alpha = 0.10f), tint)
                 }
             }
             Spacer(Modifier.height(12.dp))
