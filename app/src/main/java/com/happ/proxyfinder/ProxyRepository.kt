@@ -1118,7 +1118,7 @@ private class ProxyStore(context: Context) : SQLiteOpenHelper(context, "proxy_re
     )
 
     fun readVerified(): List<ProxyItem> = readQuery(
-        "SELECT id,host,port,protocol,source,raw_config,status,latency,favorite,checked_at,title,country,country_code,city FROM proxy_results WHERE (status LIKE 'Проверен через %HTTP 204%' OR status LIKE 'Проверен через generate_204%') AND latency IS NOT NULL AND checked_at IS NOT NULL AND raw_config <> '' ORDER BY latency ASC, rowid DESC"
+        "SELECT id,host,port,protocol,source,raw_config,status,latency,favorite,checked_at,title,country,country_code,city,download_mbps FROM proxy_results WHERE (status LIKE 'Проверен через %HTTP 204%' OR status LIKE 'Проверен через generate_204%') AND latency IS NOT NULL AND checked_at IS NOT NULL AND raw_config <> '' ORDER BY latency ASC, rowid DESC"
     )
 }
 
