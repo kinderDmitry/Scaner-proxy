@@ -1711,7 +1711,7 @@ data class ProxyItem(
 /** Builds a sing-box outbound only when the complete proxy tunnel was verified. */
 internal fun singBoxOutboundForVerified(item: ProxyItem): JSONObject? {
     if (!item.isExportReady) return null
-    return singBoxOutboundForProbe(item)
+    return singBoxOutboundForProbe(item)?.put("tag", "proxy-${item.id}")
 }
 
 /** Standard sing-box profile for Hiddify; only verified and representable nodes are included. */
