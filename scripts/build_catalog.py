@@ -1002,13 +1002,8 @@ def build(config_path: Path, sing_box: str, site_dir: Path = SITE, workers: int 
                   ("public scanner catalog cleared to avoid stale nodes" if prefix == "scanner" else "previous catalog preserved"))
             continue
         if not verified:
-            if prefix == "scanner":
-                write_outputs([], site_dir, prefix=prefix)
-                print(f"No {label} candidate passed the HTTPS tunnel check; stale public nodes removed")
-            else:
-                print(f"No {label} candidate passed the HTTPS tunnel check; previous catalog preserved")
-                if not existing_catalog.exists():
-                    write_outputs([], site_dir, prefix=prefix)
+            write_outputs([], site_dir, prefix=prefix)
+            print(f"No {label} candidate passed the HTTPS tunnel check; stale unverified nodes removed")
             continue
         write_outputs(verified, site_dir, prefix=prefix)
         print(f"{label}: candidates {candidate_count}; verified {len(verified)}")
