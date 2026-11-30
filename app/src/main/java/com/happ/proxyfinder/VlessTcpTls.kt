@@ -6,6 +6,7 @@ import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.Socket
+import javax.net.SocketFactory
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.ByteBuffer
@@ -80,14 +81,15 @@ internal object VlessTcpTls {
         endpointHost: String,
         endpointPort: Int,
         targetHost: String,
-        targetPort: Int
+        targetPort: Int,
+        socketFactory: SocketFactory = SocketFactory.getDefault()
     ): SSLSocket {
         val config = parse(rawConfig) ?: throw IOException("Неподдерживаемая конфигурация VLESS: требуется TCP + TLS без дополнительных транспортов")
         if (!config.host.equals(endpointHost, ignoreCase = true) || config.port != endpointPort) {
             throw IOException("Адрес VLESS-конфигурации не совпадает с записью прокси")
         }
 
-        val tcp = Socket()
+        val tcp = socketFactory.createSocket()
         var tls: SSLSocket? = null
         try {
             tcp.tcpNoDelay = true
