@@ -55,6 +55,24 @@ class SingBoxOutboundFactoryTest {
     }
 
     @Test
+    fun convertsClashStyleVmessAndHysteria2ObjectsToSingBoxSchema() {
+        val vmess = """{"type":"vmess","name":"vmess","server":"node.example","port":443,"uuid":"11111111-1111-4111-8111-111111111111","alterId":0,"cipher":"auto","tls":true,"servername":"cdn.example","network":"ws","ws-opts":{"path":"/ws","headers":{"Host":"cdn.example"}}}"""
+        val vmessOutbound = singBoxOutboundForProbe(item("VMESS", vmess))
+        assertNotNull(vmessOutbound)
+        assertEquals("auto", vmessOutbound!!.getString("security"))
+        assertEquals("ws", vmessOutbound.getJSONObject("transport").getString("type"))
+        assertEquals("cdn.example", vmessOutbound.getJSONObject("tls").getString("server_name"))
+        assertEquals(false, vmessOutbound.has("alterId"))
+        assertEquals(false, vmessOutbound.has("ws-opts"))
+
+        val hy2 = """{"type":"hysteria2","name":"hy2","server":"node.example","port":443,"password":"secret","sni":"cdn.example","obfs":"salamander","obfs-password":"pass"}"""
+        val hy2Outbound = singBoxOutboundForProbe(item("Hysteria2", hy2))
+        assertNotNull(hy2Outbound)
+        assertEquals("salamander", hy2Outbound!!.getJSONObject("obfs").getString("type"))
+        assertEquals("cdn.example", hy2Outbound.getJSONObject("tls").getString("server_name"))
+    }
+
+    @Test
     fun rejectsUnsupportedShadowsocksRAndXhttp() {
         assertNull(singBoxOutboundForProbe(item("ShadowsocksR", "ssr://opaque")))
         assertNull(singBoxOutboundForProbe(item("VLESS", "vless://11111111-1111-4111-8111-111111111111@node.example:443?type=xhttp&security=reality&pbk=key")))
