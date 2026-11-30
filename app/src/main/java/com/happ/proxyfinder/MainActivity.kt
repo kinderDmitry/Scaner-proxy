@@ -869,6 +869,24 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
                 totalVerifiedCount = stats.second
                 sourceStatus = "Поиск, проверка и геолокация завершены"
                 sourceProgress = "Найдено $discoveredCount · проверено $checkedCount · рабочих $verifiedCount · всего в базе $totalStoredCount"
+                if (githubPublisher.isConnected()) {
+                    val publishLimit = context.getSharedPreferences("proxy_finder", 0)
+                        .getInt("github_publish_limit", 50).coerceIn(1, 500)
+                    val publishCandidates = selectVlessForPublication(allItems, publishLimit)
+                    if (publishCandidates.isNotEmpty()) {
+                        try {
+                            sourceProgress += " · автоматическая публикация VLESS…"
+                            val publishGeo = repo.resolveCountries(publishCandidates) { }
+                            val publishJson = withContext(Dispatchers.Default) { buildSiteUploadJson(publishGeo) }
+                            val published = githubPublisher.publish(publishJson, publishCandidates.size)
+                            sourceProgress += " · GitHub: опубликовано " + published.uploadedCount + " VLESS"
+                        } catch (publishError: Exception) {
+                            sourceProgress += " · ошибка GitHub: " + (publishError.message?.take(100) ?: "неизвестная ошибка")
+                        }
+                    } else {
+                        sourceProgress += " · нет проверенных VLESS для публикации"
+                    }
+                }
                 if (fetched.sourceErrors.isNotEmpty()) {
                     sourceProgress += " · ошибок источников: ${fetched.sourceErrors.size}"
                 }
