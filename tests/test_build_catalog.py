@@ -8,6 +8,7 @@ import tempfile
 import unittest
 import urllib.parse
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 MODULE = Path(__file__).parents[1] / "scripts" / "build_catalog.py"
