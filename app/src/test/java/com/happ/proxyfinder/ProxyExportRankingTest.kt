@@ -35,7 +35,7 @@ class ProxyExportRankingTest {
     @Test
     fun `active country and protocol filters restrict the exported source set`() {
         val germanyVless = verified("de-vless", 42).copy(country = "Germany", countryCode = "DE")
-        val germanySocks = verified("de-socks", 55, protocol = "SOCKS5", raw = "socks://example.com:1080")
+        val germanySocks = verified("de-socks", 55, protocol = "SOCKS5", raw = "socks://example.com:443")
             .copy(country = "Germany", countryCode = "DE")
         val franceVless = verified("fr-vless", 30).copy(country = "France", countryCode = "FR")
 
@@ -80,7 +80,7 @@ class ProxyExportRankingTest {
         assertEquals("Scaner Proxy X Android", payload.getString("source"))
         assertEquals(2, configs.length())
         assertEquals(fast.rawConfig, configs.getJSONObject(0).getString("uri"))
-        assertEquals("socks://proxy.example:1080", configs.getJSONObject(1).getString("uri"))
+        assertEquals("socks://example.com:443", configs.getJSONObject(1).getString("uri"))
     }
 
     @Test
