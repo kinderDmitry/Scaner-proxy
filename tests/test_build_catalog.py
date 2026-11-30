@@ -683,7 +683,12 @@ class OutputTests(unittest.TestCase):
                 result = mod.build(Path(temp) / "sources.json", "sing-box", site, uploaded_only=True)
             self.assertEqual(result, {"candidates": 1, "verified": 0})
             self.assertEqual(json.loads((site / "data.json").read_text(encoding="utf-8"))["total"], 0)
-            self.assertEqual((site / "sub" / "all.txt").read_text(encoding="utf-8"), "")
+            subscription = (site / "sub" / "all.txt").read_text(encoding="utf-8")
+            self.assertIn("#profile-title: JSON Upload", subscription)
+            self.assertFalse(any(
+                line.startswith(("vless://", "vmess://", "trojan://", "ss://", "socks://", "socks5://", "hysteria2://", "hy2://"))
+                for line in subscription.splitlines()
+            ))
 
     def test_empty_run_preserves_existing_catalog(self):
         with tempfile.TemporaryDirectory() as temp:
