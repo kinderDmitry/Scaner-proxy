@@ -5,12 +5,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProxyExportRankingTest {
-    private fun verified(id: String, latency: Int, protocol: String = "VLESS", raw: String? = null): ProxyItem {
+    private fun verified(id: String, latency: Int, protocol: String = "VLESS", raw: String? = null, port: Int = 443): ProxyItem {
         val uuid = java.util.UUID.nameUUIDFromBytes(id.toByteArray()).toString()
         return ProxyItem(
             id = id,
             host = "example.com",
-            port = 443,
+            port = port,
             protocol = protocol,
             source = "test",
             rawConfig = raw ?: "vless://$uuid@example.com:443?security=tls",
@@ -71,7 +71,7 @@ class ProxyExportRankingTest {
     @Test
     fun `site upload JSON contains only verified supported links in configs array`() {
         val fast = verified("fast", 40)
-        val socks = verified("socks", 80, protocol = "SOCKS5", raw = "socks://example.com:1080")
+        val socks = verified("socks", 80, protocol = "SOCKS5", raw = "socks://example.com:1080", port = 1080)
         val unverified = verified("pending", 20).copy(checkStatus = "TCP доступен · HTTPS-туннель не подтверждён")
 
         val payload = org.json.JSONObject(buildSiteUploadJson(listOf(socks, unverified, fast)))
@@ -80,7 +80,7 @@ class ProxyExportRankingTest {
         assertEquals("Scaner Proxy X Android", payload.getString("source"))
         assertEquals(2, configs.length())
         assertEquals(fast.rawConfig, configs.getJSONObject(0).getString("uri"))
-        assertEquals("socks://example.com:443", configs.getJSONObject(1).getString("uri"))
+        assertEquals("socks://example.com:1080", configs.getJSONObject(1).getString("uri"))
     }
 
     @Test
