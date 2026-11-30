@@ -28,7 +28,10 @@ private fun structuredOutbound(raw: String, item: ProxyItem): JSONObject? {
         .lowercase(Locale.ROOT)
     val isClashStyle = source.has("cipher") || source.has("alterId") || source.has("network") ||
         source.has("ws-opts") || source.has("grpc-opts") || source.has("skip-cert-verify") ||
-        source.has("servername") || source.has("private-key")
+        source.has("servername") || source.has("sni") || source.has("private-key") ||
+        source.has("public-key") || source.has("pre-shared-key") || source.has("obfs-password") ||
+        source.has("up") || source.has("down") || source.has("ip") || source.has("ipv6") ||
+        source.has("plugin-opts") || source.has("congestion-controller") || source.has("udp-relay-mode")
     val normalized = when (sourceType) {
         "ss" -> "shadowsocks"
         "https" -> "http"
@@ -53,7 +56,7 @@ private fun structuredOutbound(raw: String, item: ProxyItem): JSONObject? {
     }
 
     // Clash-style fields are translated to sing-box's canonical outbound schema.
-    copyAlias("cipher", "method")
+    if (normalized == "shadowsocks") copyAlias("cipher", "method")
     copyAlias("alterId", "alter_id")
     copyAlias("congestion-controller", "congestion_control")
     copyAlias("udp-relay-mode", "udp_relay_mode")
