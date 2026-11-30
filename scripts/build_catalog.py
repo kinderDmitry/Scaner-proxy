@@ -138,7 +138,7 @@ def parse_link(line: str) -> dict[str, Any] | None:
                 return None
             parsed, method, password = parsed_ss
             return {"uri": value, "protocol": "SHADOWSOCKS", "host": parsed.hostname,
-                    "port": port, "name": name or parsed.hostname, "method": method,
+                    "port": parsed.port, "name": name or parsed.hostname, "method": method,
                     "password": password, "query": _query(parsed)}
         parsed = urllib.parse.urlsplit(value)
         default_ports = {"trojan": 443, "hysteria": 443, "hysteria2": 443, "hy2": 443,
@@ -152,7 +152,7 @@ def parse_link(line: str) -> dict[str, Any] | None:
         if scheme == "vless":
             if not user:
                 return None
-            return {"uri": value, "protocol": "VLESS", "host": parsed.hostname, "port": parsed.port,
+            return {"uri": value, "protocol": "VLESS", "host": parsed.hostname, "port": port,
                     "name": name or parsed.hostname, "uuid": user, "query": query}
         if scheme in {"socks", "socks5"}:
             normalized_uri = normalize_socks_uri(value)
