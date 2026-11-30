@@ -33,7 +33,7 @@ class ServiceCheckSummaryTest {
     }
 
     @Test
-    fun telegramWebRedirectConfirmsServiceReachability() {
+    fun telegramRedirectConfirmsServiceReachability() {
         val summary = formatServiceCheckSummary(
             mapOf("YouTube" to 204, "Instagram" to 200, "Telegram" to 302)
         )
