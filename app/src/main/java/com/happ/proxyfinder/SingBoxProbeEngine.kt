@@ -57,7 +57,7 @@ internal class SingBoxProbeEngine(context: Context) : Closeable {
             .put("route", JSONObject().put("final", outboundTag).put("auto_detect_interface", true))
 
         val server = ensureCommandServer()
-        try {
+        return try {
             val overrideClass = Class.forName("io.nekohasekai.libbox.OverrideOptions")
             val options = overrideClass.getConstructor().newInstance()
             invokeSetter(options, "setAutoRedirect", false)
