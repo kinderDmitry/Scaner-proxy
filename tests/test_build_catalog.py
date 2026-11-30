@@ -59,7 +59,7 @@ class FeedParsingTests(unittest.TestCase):
         self.assertIsNone(mod.parse_link("ssr://opaque"))
         self.assertIsNone(mod.parse_link("not a proxy"))
 
-    def test_parses_vmess_trojan_shadowsocks_and_hysteria_families(self):
+    def test_parses_only_happ_supported_vmess_trojan_shadowsocks_and_hysteria2(self):
         vmess = {"add": "vmess.example", "port": "443",
                  "id": "11111111-1111-4111-8111-111111111111",
                  "aid": "0", "scy": "auto", "net": "ws", "tls": "tls",
@@ -70,8 +70,12 @@ class FeedParsingTests(unittest.TestCase):
         credentials = base64.urlsafe_b64encode(b"aes-128-gcm:secret").decode().rstrip("=")
         self.assertEqual(mod.parse_link("ss://" + credentials + "@node.example:8388")["protocol"], "SHADOWSOCKS")
         self.assertEqual(mod.parse_link("hysteria2://secret@node.example:443?sni=cdn.example")["protocol"], "HYSTERIA2")
-        self.assertEqual(mod.parse_link("tuic://11111111-1111-4111-8111-111111111111:secret@node.example:443")["protocol"], "TUIC")
-        self.assertEqual(mod.parse_link("anytls://secret@node.example:443")["protocol"], "ANYTLS")
+        self.assertIsNone(mod.parse_link("hysteria://secret@node.example:443"))
+        self.assertIsNone(mod.parse_link("tuic://11111111-1111-4111-8111-111111111111:secret@node.example:443"))
+        self.assertIsNone(mod.parse_link("anytls://secret@node.example:443"))
+        self.assertIsNone(mod.parse_link("wireguard://private-key@node.example:443"))
+        self.assertIsNone(mod.parse_link("http://node.example:8080"))
+        self.assertIsNone(mod.parse_link("ssh://user:pass@node.example:22"))
 
     def test_decodes_base64_subscription(self):
         body = "vless://11111111-1111-4111-8111-111111111111@example.com:443#node\n"
@@ -345,7 +349,7 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(outbound["type"], "socks")
         self.assertEqual(outbound["username"], "user")
 
-    def test_builds_vmess_trojan_shadowsocks_hysteria2_tuic_and_anytls_outbounds(self):
+    def test_builds_happ_supported_vmess_trojan_shadowsocks_and_hysteria2_outbounds(self):
         vmess = {"add": "vmess.example", "port": "443",
                  "id": "11111111-1111-4111-8111-111111111111",
                  "aid": "0", "scy": "auto", "net": "ws", "tls": "tls",
@@ -361,10 +365,7 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(ss["method"], "aes-128-gcm")
         hy2 = mod.to_singbox_outbound(mod.parse_link("hysteria2://secret@node.example:443?obfs=salamander&obfs-password=pass"))
         self.assertEqual(hy2["obfs"]["password"], "pass")
-        tuic = mod.to_singbox_outbound(mod.parse_link("tuic://11111111-1111-4111-8111-111111111111:secret@node.example:443?congestion_control=bbr"))
-        self.assertEqual(tuic["congestion_control"], "bbr")
-        anytls = mod.to_singbox_outbound(mod.parse_link("anytls://secret@node.example:443"))
-        self.assertEqual(anytls["type"], "anytls")
+
 
     def test_service_checks_report_http_status_and_timeouts(self):
         from types import SimpleNamespace
