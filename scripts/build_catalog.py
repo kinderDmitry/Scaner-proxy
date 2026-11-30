@@ -107,7 +107,7 @@ def parse_link(line: str) -> dict[str, Any] | None:
     if not value or value.startswith(("#", "//")):
         return None
     match = re.search(
-        r"(?:vless|vmess|trojan|ss|socks5?|http|https|hysteria2?|hy2|tuic|anytls|wireguard|ssh)://\\S+",
+        r"(?:vless|vmess|trojan|ss|socks5?|http|https|hysteria2?|hy2|tuic|anytls|wireguard|ssh)://\S+",
         value, flags=re.I
     )
     if not match:
