@@ -17,6 +17,13 @@ class GitHubPublisherSelectionTest {
                     .encodeToString(json.toByteArray(Charsets.UTF_8))
                 "vmess://$encoded"
             }
+            "TROJAN" -> "trojan://secret@$host:443?sni=cdn.example"
+            "SHADOWSOCKS" -> {
+                val credentials = java.util.Base64.getEncoder().withoutPadding()
+                    .encodeToString("aes-128-gcm:secret".toByteArray(Charsets.UTF_8))
+                "ss://$credentials@$host:8388"
+            }
+            "HYSTERIA2" -> "hysteria2://secret@$host:443?sni=cdn.example"
             else -> error("Unsupported test protocol: $protocol")
         }
         return ProxyItem(
@@ -42,6 +49,18 @@ class GitHubPublisherSelectionTest {
     fun includesValidVmessNodesInPublicationSelection() {
         val vmess = item("vmess", "VMESS")
         assertEquals(listOf("vmess"), selectVerifiedForPublication(listOf(vmess), 5).map { it.id })
+    }
+
+    @Test
+    fun selectsAllSixProtocolsSupportedByHapp() {
+        val supported = listOf("VLESS", "VMESS", "TROJAN", "SHADOWSOCKS", "SOCKS5", "HYSTERIA2")
+            .mapIndexed { index, protocol -> item("supported-$index", protocol) }
+        val selected = selectVerifiedForPublication(supported, 10)
+        assertEquals(6, selected.size)
+        assertEquals(
+            setOf("VLESS", "VMESS", "TROJAN", "SHADOWSOCKS", "SOCKS5", "HYSTERIA2"),
+            selected.map { it.protocol }.toSet()
+        )
     }
 
     @Test
