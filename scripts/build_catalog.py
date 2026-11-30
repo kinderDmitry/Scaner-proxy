@@ -20,7 +20,7 @@ SPEED_URL = "https://speed.cloudflare.com/__down?bytes=262144"
 SERVICE_TESTS = {
     "YouTube": "https://www.youtube.com/generate_204",
     "Instagram": "https://www.instagram.com/robots.txt",
-    "Telegram": "https://web.telegram.org/a/",
+    "Telegram Web": "https://web.telegram.org/a/",
 }
 GEO_CACHE: dict[str, dict[str, str]] = {}
 GEO_LOCK = threading.Lock()
