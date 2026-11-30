@@ -122,7 +122,7 @@ class ProxyItemTest {
         assertEquals("secret", outbounds.getJSONObject(0).getString("password"))
         assertEquals("vless", outbounds.getJSONObject(1).getString("type"))
         assertEquals("00000000-0000-0000-0000-000000000000", outbounds.getJSONObject(1).getString("uuid"))
-        assertEquals("probe-socks-node", config.getJSONObject("route").getString("final"))
+        assertEquals("proxy-socks-node", config.getJSONObject("route").getString("final"))
     }
 
     @Test
