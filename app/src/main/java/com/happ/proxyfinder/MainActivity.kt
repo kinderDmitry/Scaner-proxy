@@ -98,8 +98,7 @@ private val TextMuted = Color(0xFFAAB5C1)
 private val Line = Color(0xFF1A3540)
 
 internal val SupportedProxyProtocols = listOf(
-    "VLESS", "VMESS", "TROJAN", "SHADOWSOCKS", "HYSTERIA", "HYSTERIA2",
-    "TUIC", "ANYTLS", "WIREGUARD", "SOCKS5", "HTTP", "HTTPS", "SSH"
+    "VLESS", "VMESS", "TROJAN", "SHADOWSOCKS", "SOCKS5", "HYSTERIA2"
 )
 
 internal fun isSupportedByBothApps(protocol: String): Boolean =
@@ -1202,7 +1201,7 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
                         val scanFilters = SupportedProxyProtocols
                         Text("Протоколы для поиска", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                         Text(if (scanFiltersSelected.isEmpty() || scanFiltersSelected.size == scanFilters.size) "Все поддерживаемые типы включены" else "Выбрано: ${scanFiltersSelected.joinToString(", ")}", color = AccentCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text("Поддерживаются VLESS, VMess, Trojan, Shadowsocks, Hysteria, Hysteria2, TUIC, AnyTLS, WireGuard, SOCKS5, HTTP(S) и SSH.", color = TextMuted, fontSize = 11.sp)
+                        Text("HAPP поддерживает VLESS, VMess, Trojan, Shadowsocks, SOCKS5 и Hysteria2.", color = TextMuted, fontSize = 11.sp)
                         MultiSelectChips(
                             items = scanFilters,
                             selected = scanFiltersSelected,
