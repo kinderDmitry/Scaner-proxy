@@ -297,6 +297,7 @@ class MainActivity : ComponentActivity() {
                 Surface(color = Bg) {
                     ProxyFinderScreen(
                         repo = repository,
+                        githubPublisher = githubPublisher,
                         onShare = { item ->
                             val config = namedConfigForImport(item)
                             val isSocks4 = item.protocol.equals("SOCKS4", ignoreCase = true)
