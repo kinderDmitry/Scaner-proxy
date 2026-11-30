@@ -317,13 +317,26 @@ internal class SingBoxProbeEngine(context: Context) : Closeable {
             connection.readTimeout = 8000
             connection.requestMethod = "GET"
             connection.instanceFollowRedirects = true
+            connection.useCaches = false
             connection.setRequestProperty("Cache-Control", "no-cache")
-            connection.setRequestProperty("User-Agent", "Scaner-Proxy-X/1.11")
+            connection.setRequestProperty("Pragma", "no-cache")
+            connection.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            connection.setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+            connection.setRequestProperty(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+            )
             val status = connection.responseCode
+            // Consume only a small response prefix: these probes test reachability, not page content.
             runCatching {
                 (if (status in 200..399) connection.inputStream else connection.errorStream)?.use { stream ->
                     val buffer = ByteArray(4096)
-                    while (stream.read(buffer) >= 0) Unit
+                    var remaining = 16 * 1024
+                    while (remaining > 0) {
+                        val count = stream.read(buffer, 0, minOf(buffer.size, remaining))
+                        if (count <= 0) break
+                        remaining -= count
+                    }
                 }
             }
             return status
