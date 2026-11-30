@@ -263,7 +263,7 @@ gvlzQSpXKkeq1vtZwT7FzJUWU9PO3/b+8Fd3KHINwc//AgMBAAE=
    parsed = JSON.parse(source);
   } catch (error) {
    const lines=source.split(/\r?\n/).map(line=>line.trim()).filter(line=>line&&!line.startsWith('#'));
-   const proxyLines=lines.filter(line=>/^(?:vless|vmess|trojan|ss|socks5?|socks|http|https|hysteria2?|hy2|tuic|anytls|wireguard|ssh):\/\//i.test(line));
+   const proxyLines=lines.filter(line=>/^(?:vless|vmess|trojan|ss|socks5?|hysteria2|hy2):\/\//i.test(line));
    if(proxyLines.length===lines.length&&proxyLines.length>0){
     parsed = { configs: lines };
    }else{
