@@ -1,6 +1,5 @@
 package com.happ.proxyfinder
 
-import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
@@ -279,7 +278,7 @@ private fun decode(value: String): String = runCatching {
 private fun decodeBase64(value: String): String? = runCatching {
     val normalized = value.trim().replace('-', '+').replace('_', '/')
     val padded = normalized + "=".repeat((4 - normalized.length % 4) % 4)
-    String(Base64.decode(padded, Base64.DEFAULT), Charsets.UTF_8)
+    String(java.util.Base64.getDecoder().decode(padded), Charsets.UTF_8)
 }.getOrNull()
 
 private val SUPPORTED_TYPES = setOf(
