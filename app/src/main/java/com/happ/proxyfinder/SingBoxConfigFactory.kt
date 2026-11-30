@@ -280,7 +280,7 @@ private fun uriOutbound(raw: String, item: ProxyItem): JSONObject? {
         "trojan" -> {
             val password = decodedUserInfo()
             require(password.isNotBlank())
-            base.put("type", "trojan").put("password", password).put("tls", tls(item.host))
+            base.put("type", "trojan").put("password", password).put("tls", tls())
             transport()?.let { base.put("transport", it) }
         }
         "ss" -> {
@@ -303,7 +303,7 @@ private fun uriOutbound(raw: String, item: ProxyItem): JSONObject? {
         "hysteria2", "hy2" -> {
             val password = decodedUserInfo()
             require(password.isNotBlank())
-            base.put("type", "hysteria2").put("password", password).put("tls", tls(item.host))
+            base.put("type", "hysteria2").put("password", password).put("tls", tls())
             query["obfs"]?.takeIf { it.isNotBlank() }?.let { obfs ->
                 require(obfs == "salamander")
                 base.put("obfs", JSONObject().put("type", obfs).put("password", query["obfs-password"].orEmpty()))
@@ -312,7 +312,7 @@ private fun uriOutbound(raw: String, item: ProxyItem): JSONObject? {
             query["downmbps"]?.toIntOrNull()?.let { base.put("down_mbps", it) }
         }
         "hysteria" -> {
-            base.put("type", "hysteria").put("tls", tls(item.host))
+            base.put("type", "hysteria").put("tls", tls())
             decodedUserInfo().takeIf { it.isNotBlank() }?.let { base.put("auth_str", it) }
             query["obfs"]?.takeIf { it.isNotBlank() }?.let { base.put("obfs", it) }
             query["upmbps"]?.toIntOrNull()?.let { base.put("up_mbps", it) }
@@ -324,7 +324,7 @@ private fun uriOutbound(raw: String, item: ProxyItem): JSONObject? {
             val password = credentials.substringAfter(':', "")
             require(UUID_PATTERN.matches(uuid) && password.isNotBlank())
             base.put("type", "tuic").put("uuid", uuid).put("password", password)
-                .put("tls", tls(item.host))
+                .put("tls", tls())
             query["congestion_control"]?.takeIf { it.isNotBlank() }?.let { base.put("congestion_control", it) }
             query["udp_relay_mode"]?.takeIf { it.isNotBlank() }?.let { base.put("udp_relay_mode", it) }
             query["heartbeat"]?.takeIf { it.isNotBlank() }?.let { base.put("heartbeat", it) }
@@ -332,7 +332,7 @@ private fun uriOutbound(raw: String, item: ProxyItem): JSONObject? {
         "anytls" -> {
             val password = decodedUserInfo()
             require(password.isNotBlank())
-            base.put("type", "anytls").put("password", password).put("tls", tls(item.host))
+            base.put("type", "anytls").put("password", password).put("tls", tls())
         }
         "socks", "socks5", "socks4", "socks4a" -> {
             base.put("type", "socks").put("version", if (scheme.startsWith("socks4")) "4" else "5")
@@ -349,7 +349,7 @@ private fun uriOutbound(raw: String, item: ProxyItem): JSONObject? {
                 base.put("username", credentials.substringBefore(':'))
                 base.put("password", credentials.substringAfter(':', ""))
             }
-            if (scheme == "https") base.put("tls", tls(item.host))
+            if (scheme == "https") base.put("tls", tls())
         }
         "ssh" -> {
             base.put("type", "ssh")
