@@ -38,7 +38,7 @@ internal fun selectVlessForPublication(items: Iterable<ProxyItem>, limit: Int): 
         .take(limit)
 }
 
-class GitHubPublisher(context: Context) {
+internal class GitHubPublisher(context: Context) {
     companion object {
         const val CLIENT_ID = "Iv23liFE5Z4pwFcBLtST"
         const val SUBSCRIPTION_URL = "https://kinderdmitry.github.io/Scaner-proxy/sub/all.txt"
