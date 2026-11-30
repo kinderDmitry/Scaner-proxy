@@ -82,6 +82,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 private val Bg = Color(0xFF020304)
 private val Surface = Color(0xFF080B0F)
@@ -776,29 +777,39 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
             val geoChannel = Channel<ProxyItem>(capacity = 256)
             val publishSignals = Channel<Unit>(capacity = Channel.CONFLATED)
             val publisherWorker = scope.launch(Dispatchers.IO) {
-                for (ignored in publishSignals) {
-                    // Coalesce nearby successful nodes into one atomic catalogue update.
-                    delay(12_000)
-                    while (publishSignals.tryReceive().isSuccess) Unit
-                    if (!githubPublisher.isConnected()) continue
-                    try {
-                        val limit = context.getSharedPreferences("proxy_finder", 0)
-                            .getInt("github_publish_limit", 50).coerceIn(1, 500)
-                        val selected = selectVerifiedForPublication(repo.loadSnapshot(5000), limit)
-                        if (selected.isEmpty()) continue
-                        val geo = repo.resolveCountries(selected) { geoItem ->
-                            repo.saveSnapshot(listOf(geoItem))
-                        }
-                        val payload = withContext(Dispatchers.Default) { buildSiteUploadJson(geo) }
-                        val result = githubPublisher.publish(payload, selected.size)
-                        withContext(Dispatchers.Main) {
-                            sourceProgress = "Автопубликация HAPP · в подписке ${result.uploadedCount} рабочих прокси · commit ${result.commitSha.take(7)}"
-                        }
-                    } catch (publishError: Exception) {
-                        withContext(Dispatchers.Main) {
-                            sourceProgress = "Автопубликация GitHub: ${publishError.message?.take(100) ?: "ошибка"}"
+                var firstBatch = true
+                while (true) {
+                    val signal = publishSignals.receiveCatching()
+                    if (signal.isClosed) break
+                    // Publish the first working node quickly, then coalesce updates while
+                    // the previous GitHub Pages deployment has time to finish.
+                    val channelClosed = withTimeoutOrNull(if (firstBatch) 5_000L else 300_000L) {
+                        for (ignored in publishSignals) Unit
+                        true
+                    } ?: false
+                    firstBatch = false
+                    if (githubPublisher.isConnected()) {
+                        try {
+                            val limit = context.getSharedPreferences("proxy_finder", 0)
+                                .getInt("github_publish_limit", 50).coerceIn(1, 500)
+                            val selected = selectVerifiedForPublication(repo.loadSnapshot(5000), limit)
+                            if (selected.isNotEmpty()) {
+                                val geo = repo.resolveCountries(selected) { geoItem ->
+                                    repo.saveSnapshot(listOf(geoItem))
+                                }
+                                val payload = withContext(Dispatchers.Default) { buildSiteUploadJson(geo) }
+                                val result = githubPublisher.publish(payload, selected.size)
+                                withContext(Dispatchers.Main) {
+                                    sourceProgress = "Автопубликация HAPP · в подписке ${result.uploadedCount} рабочих прокси · commit ${result.commitSha.take(7)}"
+                                }
+                            }
+                        } catch (publishError: Exception) {
+                            withContext(Dispatchers.Main) {
+                                sourceProgress = "Автопубликация GitHub: ${publishError.message?.take(100) ?: "ошибка"}"
+                            }
                         }
                     }
+                    if (channelClosed) break
                 }
             }
             val geoWorker = scope.launch(Dispatchers.IO) {
