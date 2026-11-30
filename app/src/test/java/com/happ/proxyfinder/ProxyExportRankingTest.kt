@@ -71,7 +71,7 @@ class ProxyExportRankingTest {
     @Test
     fun `site upload JSON contains only verified supported links in configs array`() {
         val fast = verified("fast", 40)
-        val socks = verified("socks", 80, protocol = "SOCKS5", raw = "socks://proxy.example:1080")
+        val socks = verified("socks", 80, protocol = "SOCKS5", raw = "socks://example.com:1080")
         val unverified = verified("pending", 20).copy(checkStatus = "TCP доступен · HTTPS-туннель не подтверждён")
 
         val payload = org.json.JSONObject(buildSiteUploadJson(listOf(socks, unverified, fast)))
