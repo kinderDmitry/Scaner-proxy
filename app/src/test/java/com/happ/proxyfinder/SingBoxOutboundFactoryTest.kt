@@ -25,7 +25,7 @@ class SingBoxOutboundFactoryTest {
     fun convertsVmessWebSocketTls() {
         val json = """{"v":"2","ps":"vmess","add":"vmess.example","port":"443","id":"11111111-1111-4111-8111-111111111111","aid":"0","scy":"auto","net":"ws","tls":"tls","sni":"cdn.example","path":"/ws","host":"cdn.example"}"""
         val encoded = java.util.Base64.getEncoder().withoutPadding().encodeToString(json.toByteArray())
-        val outbound = singBoxOutboundForProbe(item("VMESS", "vmess://$encoded"))
+        val outbound = singBoxOutboundForProbe(item("VMESS", "vmess://$encoded", host = "vmess.example"))
         assertNotNull(outbound)
         assertEquals("vmess", outbound!!.getString("type"))
         assertEquals("ws", outbound.getJSONObject("transport").getString("type"))
