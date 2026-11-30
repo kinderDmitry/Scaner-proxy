@@ -8,36 +8,44 @@ class ServiceCheckSummaryTest {
     @Test
     fun reportsAccessibleBlockedAndUnavailableServicesSeparately() {
         val summary = formatServiceCheckSummary(
-            mapOf("YouTube" to 204, "Instagram" to 403, "Telegram Web" to null)
+            mapOf("YouTube" to 204, "Instagram" to 403, "Telegram" to null)
         )
         assertTrue(summary.contains("YouTube ✓"))
         assertTrue(summary.contains("Instagram ✗ HTTP 403"))
-        assertTrue(summary.contains("Telegram Web ❗ нет ответа"))
+        assertTrue(summary.contains("Telegram ❗ нет ответа"))
         assertTrue(!summary.contains("ChatGPT"))
     }
 
     @Test
-    fun telegramUnauthorizedApiResponseIsNotReportedAsWorking() {
+    fun telegramApiUnauthorizedResponseConfirmsTelegramApiIsReachable() {
         val summary = formatServiceCheckSummary(
-            mapOf("YouTube" to 204, "Instagram" to 200, "Telegram Web" to 401)
+            mapOf("YouTube" to 204, "Instagram" to 200, "Telegram" to 401)
         )
-        assertTrue(summary.contains("Telegram Web ✗ HTTP 401"))
+        assertTrue(summary.contains("Telegram ✓"))
+    }
+
+    @Test
+    fun telegramForbiddenResponseIsReportedAsBlocked() {
+        val summary = formatServiceCheckSummary(
+            mapOf("YouTube" to 204, "Instagram" to 200, "Telegram" to 403)
+        )
+        assertTrue(summary.contains("Telegram ✗ HTTP 403"))
     }
 
     @Test
     fun telegramWebRedirectConfirmsServiceReachability() {
         val summary = formatServiceCheckSummary(
-            mapOf("YouTube" to 204, "Instagram" to 200, "Telegram Web" to 302)
+            mapOf("YouTube" to 204, "Instagram" to 200, "Telegram" to 302)
         )
-        assertTrue(summary.contains("Telegram Web ✓"))
+        assertTrue(summary.contains("Telegram ✓"))
     }
 
     @Test
     fun telegramServerErrorsAreNotReportedAsWorking() {
         val summary = formatServiceCheckSummary(
-            mapOf("YouTube" to 204, "Instagram" to 200, "Telegram Web" to 503)
+            mapOf("YouTube" to 204, "Instagram" to 200, "Telegram" to 503)
         )
-        assertTrue(summary.contains("Telegram Web ✗ HTTP 503"))
+        assertTrue(summary.contains("Telegram ✗ HTTP 503"))
     }
 
     @Test
@@ -51,9 +59,9 @@ class ServiceCheckSummaryTest {
 
     @Test
     fun cardStatusParserDistinguishesServiceStates() {
-        val status = "Проверен через HTTPS-туннель · YouTube ✓ · Instagram ✗ HTTP 403 · Telegram Web ❗ нет ответа"
+        val status = "Проверен через HTTPS-туннель · YouTube ✓ · Instagram ✗ HTTP 403 · Telegram ❗ нет ответа"
         assertEquals("✓", serviceStatusForDisplay(status, "YouTube"))
         assertEquals("✕", serviceStatusForDisplay(status, "Instagram"))
-        assertEquals("!", serviceStatusForDisplay(status, "Telegram Web"))
+        assertEquals("!", serviceStatusForDisplay(status, "Telegram"))
     }
 }
