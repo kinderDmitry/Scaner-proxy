@@ -100,12 +100,12 @@ jobs:
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           BADGING="$("$AAPT" dump badging app/build/outputs/apk/debug/app-debug.apk)"
           echo "$BADGING" | grep -F "package: name='com.happ.proxyfinder' versionCode='$GITHUB_RUN_NUMBER'"
-          echo "$BADGING" | grep -F "versionName='1.10.0'"
+          echo "$BADGING" | grep -F "versionName='1.11.0'"
 
       - name: Prepare versioned APK
         shell: bash
         run: |
-          APK_NAME="Scaner-Proxy-X-v1.10.0-build${GITHUB_RUN_NUMBER}.apk"
+          APK_NAME="Scaner-Proxy-X-v1.11.0-build${GITHUB_RUN_NUMBER}.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "app/build/outputs/apk/debug/$APK_NAME"
           echo "APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
 
