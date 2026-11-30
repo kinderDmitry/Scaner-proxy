@@ -41,6 +41,25 @@ class SingBoxOutboundFactoryTest {
     }
 
     @Test
+    fun decodesHappBase64SocksCredentials() {
+        val unauthenticated = singBoxOutboundForProbe(
+            item("SOCKS5", "socks://Og==@node.example:1080", port = 1080)
+        )
+        assertNotNull(unauthenticated)
+        assertEquals(false, unauthenticated!!.has("username"))
+        assertEquals(false, unauthenticated.has("password"))
+
+        val encoded = java.util.Base64.getEncoder().withoutPadding()
+            .encodeToString("alice:p@ss".toByteArray(Charsets.UTF_8))
+        val authenticated = singBoxOutboundForProbe(
+            item("SOCKS5", "socks://$encoded@node.example:1080", port = 1080)
+        )
+        assertNotNull(authenticated)
+        assertEquals("alice", authenticated!!.getString("username"))
+        assertEquals("p@ss", authenticated.getString("password"))
+    }
+
+    @Test
     fun convertsTrojanTls() {
         val outbound = singBoxOutboundForProbe(item("TROJAN", "trojan://secret@node.example:443?sni=cdn.example"))
         assertNotNull(outbound)
