@@ -580,6 +580,41 @@ def with_location_label(uri: str, label: str) -> str:
     return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, parts.query, urllib.parse.quote(label, safe="")))
 
 
+def lookup_geo_via_proxy(local_port: int) -> dict[str, str]:
+    """Resolve the actual egress IP location through the candidate's local sing-box proxy."""
+    providers = (
+        ("ipwho.is", "https://ipwho.is/?fields=success,country,country_code,city"),
+        ("ipapi.co", "https://ipapi.co/json/"),
+    )
+    for provider, address in providers:
+        try:
+            response = subprocess.run(
+                ["curl", "--silent", "--show-error", "--fail", "--max-time", "7",
+                 "--connect-timeout", "3", "--proxy", f"socks5h://127.0.0.1:{local_port}", address],
+                capture_output=True, text=True, timeout=9
+            )
+            if response.returncode != 0:
+                continue
+            data = json.loads(response.stdout)
+            if provider == "ipwho.is":
+                if not data.get("success"):
+                    continue
+                country = str(data.get("country") or "").strip()
+                code = str(data.get("country_code") or "").strip().upper()
+                city = str(data.get("city") or "").strip()
+            else:
+                if data.get("error"):
+                    continue
+                country = str(data.get("country_name") or "").strip()
+                code = str(data.get("country_code") or "").strip().upper()
+                city = str(data.get("city") or "").strip()
+            if country and re.fullmatch(r"[A-Z]{2}", code):
+                return {"country": country, "countryCode": code, "city": city}
+        except (OSError, ValueError, TypeError, subprocess.TimeoutExpired):
+            continue
+    return {"country": "", "countryCode": "", "city": ""}
+
+
 def test_candidate(item: dict[str, Any], sing_box: str, measure_details: bool = True) -> dict[str, Any] | None:
     if not is_public_host(item["host"]):
         return None
@@ -626,10 +661,14 @@ def test_candidate(item: dict[str, Any], sing_box: str, measure_details: bool = 
                     if speed.returncode == 0 and len(speed_parts) == 2 and speed_parts[0] == "200":
                         speed_mbps = round(float(speed_parts[1]) * 8 / 1_000_000, 2)
                     services = check_services(local_port)
-                resolved_geo = lookup_geo(item["host"])
+                # Uploaded app profiles are independently geolocated through the proxy
+                # egress. Never substitute the proxy server's endpoint location.
+                resolved_geo = lookup_geo_via_proxy(local_port) if measure_details else lookup_geo(item["host"])
                 for field in ("country", "countryCode", "city"):
                     if resolved_geo.get(field):
                         item[field] = resolved_geo[field]
+                    elif measure_details and item.get(field):
+                        item[field] = item[field]
                 item["name"] = location_label(item)
                 item["uri"] = with_location_label(item["uri"], item["name"])
                 # Publish the exact same via-Proxy GET check that HAPP will run.
