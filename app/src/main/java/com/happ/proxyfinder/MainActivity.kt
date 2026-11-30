@@ -96,7 +96,10 @@ private val TextPrimary = Color(0xFFFFFFFF)
 private val TextMuted = Color(0xFFAAB5C1)
 private val Line = Color(0xFF1A3540)
 
-internal val SupportedProxyProtocols = listOf("VLESS", "SOCKS5")
+internal val SupportedProxyProtocols = listOf(
+    "VLESS", "VMESS", "TROJAN", "SHADOWSOCKS", "HYSTERIA", "HYSTERIA2",
+    "TUIC", "ANYTLS", "WIREGUARD", "SOCKS5", "HTTP", "HTTPS", "SSH"
+)
 
 internal fun isSupportedByBothApps(protocol: String): Boolean =
     protocol.trim().uppercase(java.util.Locale.ROOT) in SupportedProxyProtocols
@@ -130,7 +133,7 @@ internal fun filterProxyResults(
 
 internal fun rankExportableProxies(items: Iterable<ProxyItem>): List<ProxyItem> =
     items.asSequence()
-        .filter { it.isExportReady && isSupportedByBothApps(it.protocol) && it.rawConfig.isNotBlank() }
+        .filter { it.isExportReady && isSupportedByBothApps(it.protocol) && it.rawConfig.isNotBlank() && singBoxOutboundForProbe(it) != null }
         .distinctBy { it.rawConfig.trim() }
         .sortedWith(
             compareByDescending<ProxyItem> { it.qualityScore }
@@ -1123,7 +1126,7 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text("Фоновая проверка", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("SOCKS4/5, HTTP(S), VLESS TCP+TLS: проверка HTTPS-туннеля; остальные: только TCP-доступность", color = TextMuted, fontSize = 11.sp, lineHeight = 14.sp)
+                            Text("VLESS, VMess, Trojan, Shadowsocks, Hysteria, TUIC, AnyTLS, WireGuard, SOCKS5 и HTTP(S): реальная проверка sing-box-туннеля", color = TextMuted, fontSize = 11.sp, lineHeight = 14.sp)
                         }
                         Switch(
                             checked = backgroundMonitor,
