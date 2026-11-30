@@ -363,6 +363,19 @@ class VerificationTests(unittest.TestCase):
             self.assertFalse(mod.is_public_host("bad.invalid"))
 
 
+    def test_uploaded_only_build_skips_public_sources_and_preserves_scanner_catalog(self):
+        with tempfile.TemporaryDirectory() as temp:
+            site = Path(temp)
+            (site / "sub").mkdir()
+            (site / "sub" / "scanner.txt").write_text("existing scanner subscription", encoding="utf-8")
+            (site / "data-scanner.json").write_text('{"total":7}', encoding="utf-8")
+            with patch.object(mod, "fetch_uploaded", return_value=[]), \
+                 patch.object(mod, "fetch_sources", side_effect=AssertionError("public feeds must not be fetched")):
+                mod.build(Path(temp) / "sources.json", "sing-box", site, uploaded_only=True)
+            self.assertEqual((site / "sub" / "scanner.txt").read_text(encoding="utf-8"),
+                             "existing scanner subscription")
+            self.assertEqual(json.loads((site / "data-scanner.json").read_text(encoding="utf-8"))["total"], 7)
+
 class OutputTests(unittest.TestCase):
     def test_only_verified_nodes_are_written(self):
         with tempfile.TemporaryDirectory() as temp:
