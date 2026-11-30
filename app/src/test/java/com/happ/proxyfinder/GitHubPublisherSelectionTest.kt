@@ -26,8 +26,9 @@ class GitHubPublisherSelectionTest {
             "HYSTERIA2" -> "hysteria2://secret@$host:443?sni=cdn.example"
             else -> error("Unsupported test protocol: $protocol")
         }
+        val port = if (protocol == "SHADOWSOCKS") 8388 else 443
         return ProxyItem(
-            id = id, host = host, port = 443, protocol = protocol,
+            id = id, host = host, port = port, protocol = protocol,
             source = "test", rawConfig = raw,
             checkStatus = if (verified) "Проверен через sing-box · HTTP 204" else "TCP доступен",
             latencyMs = if (verified) 35 else null, checkedAt = 1800000000000L
