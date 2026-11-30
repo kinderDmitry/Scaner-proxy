@@ -667,8 +667,6 @@ def test_candidate(item: dict[str, Any], sing_box: str, measure_details: bool = 
                 for field in ("country", "countryCode", "city"):
                     if resolved_geo.get(field):
                         item[field] = resolved_geo[field]
-                    elif measure_details and item.get(field):
-                        item[field] = item[field]
                 item["name"] = location_label(item)
                 item["uri"] = with_location_label(item["uri"], item["name"])
                 # Publish the exact same via-Proxy GET check that HAPP will run.
