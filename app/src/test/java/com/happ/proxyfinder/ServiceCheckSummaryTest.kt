@@ -37,6 +37,6 @@ class ServiceCheckSummaryTest {
         val status = "Проверен через HTTPS-туннель · YouTube ✓ · Instagram ✗ HTTP 403 · Telegram ❗ нет ответа"
         assertEquals("✓", serviceStatusForDisplay(status, "YouTube"))
         assertEquals("✗", serviceStatusForDisplay(status, "Instagram"))
-        assertEquals("—", serviceStatusForDisplay(status, "Telegram"))
+        assertEquals("!", serviceStatusForDisplay(status, "Telegram"))
     }
 }
