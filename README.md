@@ -1,6 +1,6 @@
 # Scaner Proxy X — online catalog
 
-Static website hosted on GitHub Pages. Uploads are committed directly to the repository using a user-supplied GitHub fine-grained personal access token; no OAuth browser flow, Cloudflare Worker, or separate upload server is used.
+Static website hosted on GitHub Pages. The Android app can publish verified VLESS catalogs through GitHub App Device Flow without asking the user to create or paste a personal access token. The browser uploader below remains available as a separate legacy/manual workflow and still uses a fine-grained personal access token.
 
 ## Upload flow
 
@@ -12,6 +12,16 @@ Static website hosted on GitHub Pages. Uploads are committed directly to the rep
 6. GitHub Actions decrypts it using the private key stored in the repository's Actions secret, checks VLESS tunnels only with sing-box, and publishes only verified entries.
 
 The token is used only in page memory, is not written to localStorage/sessionStorage, URL, or the uploaded JSON, and is cleared from the field after a successful upload. The website does not receive or store the token on a server. Do not share the token or paste it into chat. If it is exposed, revoke it in GitHub settings.
+
+## Android app: GitHub App Device Flow
+
+1. Install the GitHub App on `kinderDmitry/Scaner-proxy` with **Contents: Read and write**.
+2. In Scaner Proxy X, open **Публикация HAPP** and press **Подключить GitHub**.
+3. Enter the one-time device code at the GitHub verification page. The app polls for approval and stores the expiring user token encrypted with Android Keystore; it requests `offline_access` and restricts the token to this repository ID.
+4. Choose 1–500 VLESS nodes. After a successful scan, the app automatically publishes the selected verified VLESS nodes to the encrypted `incoming/upload.json` envelope. Manual publication is also available.
+5. GitHub Actions decrypts the envelope with `UPLOAD_PRIVATE_KEY_PEM`, verifies the VLESS tunnels with sing-box, and updates the existing HAPP subscription endpoint: `https://kinderdmitry.github.io/Scaner-proxy/sub/all.txt`.
+
+The subscription URL does not change when the selected node count changes. The app never embeds a Client Secret or a personal access token. The encrypted upload still requires the repository Actions secret `UPLOAD_PRIVATE_KEY_PEM` configured for the existing catalog workflow.
 
 ## One-time repository setup
 
