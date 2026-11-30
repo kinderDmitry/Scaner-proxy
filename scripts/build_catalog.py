@@ -149,6 +149,10 @@ def parse_link(line: str) -> dict[str, Any] | None:
         query = _query(parsed)
         user = urllib.parse.unquote(parsed.username or "")
         password = urllib.parse.unquote(parsed.password or "")
+        if scheme in {"socks", "socks5"} and user and not password:
+            decoded_credentials = _decode_b64(user)
+            if decoded_credentials and ":" in decoded_credentials:
+                user, password = decoded_credentials.split(":", 1)
         if scheme == "vless":
             if not user:
                 return None
