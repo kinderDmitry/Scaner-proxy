@@ -668,6 +668,23 @@ class OutputTests(unittest.TestCase):
             self.assertEqual(json.loads((site / "data.json").read_text())["total"], 0)
             self.assertTrue((site / "sub" / "all.txt").exists())
 
+    def test_uploaded_catalog_clears_stale_nodes_when_all_candidates_fail(self):
+        with tempfile.TemporaryDirectory() as temp:
+            site = Path(temp)
+            (site / "sub").mkdir()
+            (site / "data.json").write_text(
+                json.dumps({"total": 1, "nodes": [{"host": "stale.example"}]}), encoding="utf-8"
+            )
+            (site / "sub" / "all.txt").write_text("socks://stale.example:1080", encoding="utf-8")
+            raw = [("upload", "socks://new.example:1080", {})]
+            with patch.object(mod, "fetch_uploaded", return_value=raw), \
+                 patch.object(mod, "fetch_sources", side_effect=AssertionError("upload-only build must not fetch public feeds")), \
+                 patch.object(mod, "verify_records", return_value=(1, [])):
+                result = mod.build(Path(temp) / "sources.json", "sing-box", site, uploaded_only=True)
+            self.assertEqual(result, {"candidates": 1, "verified": 0})
+            self.assertEqual(json.loads((site / "data.json").read_text(encoding="utf-8"))["total"], 0)
+            self.assertEqual((site / "sub" / "all.txt").read_text(encoding="utf-8"), "")
+
     def test_empty_run_preserves_existing_catalog(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
