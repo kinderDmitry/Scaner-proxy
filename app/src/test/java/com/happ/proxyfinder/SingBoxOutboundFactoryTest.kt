@@ -33,6 +33,14 @@ class SingBoxOutboundFactoryTest {
     }
 
     @Test
+    fun convertsSocks5WithoutCredentials() {
+        val outbound = singBoxOutboundForProbe(item("SOCKS5", "socks5://node.example:1080", port = 1080))
+        assertNotNull(outbound)
+        assertEquals("socks", outbound!!.getString("type"))
+        assertEquals("5", outbound.getString("version"))
+    }
+
+    @Test
     fun convertsTrojanTls() {
         val outbound = singBoxOutboundForProbe(item("TROJAN", "trojan://secret@node.example:443?sni=cdn.example"))
         assertNotNull(outbound)
