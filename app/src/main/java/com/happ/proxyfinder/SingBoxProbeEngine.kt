@@ -1,0 +1,355 @@
+package com.happ.proxyfinder
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.ParcelFileDescriptor
+import android.system.OsConstants
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.Closeable
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
+import java.lang.reflect.InvocationHandler
+import java.lang.reflect.Proxy as JavaProxy
+
+internal data class SingBoxProbeResult(
+    val latencyMs: Int,
+    val downloadMbps: Double?,
+    val serviceStatuses: Map<String, Int?>
+)
+
+internal class SingBoxProbeEngine(context: Context) : Closeable {
+    private val appContext = context.applicationContext
+    private val connectivity = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    private val lock = Any()
+    private var commandServer: Any? = null
+    private var platformProxy: Any? = null
+    private var handlerProxy: Any? = null
+
+    suspend fun check(item: ProxyItem): SingBoxProbeResult = withContext(Dispatchers.IO) {
+        synchronized(lock) { checkBlocking(item) }
+    }
+
+    private fun checkBlocking(item: ProxyItem): SingBoxProbeResult {
+        val outbound = singBoxOutboundForProbe(item)
+            ?: throw UnsupportedOperationException("Конфигурация ${item.protocol} или её транспорт не поддерживаются sing-box")
+        val localPort = ServerSocket(0).use { it.localPort }
+        val outboundTag = outbound.getString("tag")
+        val config = JSONObject()
+            .put("log", JSONObject().put("level", "error"))
+            .put("dns", JSONObject()
+                .put("servers", JSONArray().put(JSONObject().put("type", "local").put("tag", "local")))
+                .put("final", "local"))
+            .put("inbounds", JSONArray().put(
+                JSONObject().put("type", "mixed").put("tag", "probe-in")
+                    .put("listen", "127.0.0.1").put("listen_port", localPort)
+            ))
+            .put("outbounds", JSONArray().put(outbound)
+                .put(JSONObject().put("type", "direct").put("tag", "direct")))
+            .put("route", JSONObject().put("final", outboundTag).put("auto_detect_interface", true))
+
+        val server = ensureCommandServer()
+        try {
+            val overrideClass = Class.forName("io.nekohasekai.libbox.OverrideOptions")
+            val options = overrideClass.getConstructor().newInstance()
+            invokeSetter(options, "setAutoRedirect", false)
+            server.javaClass.getMethod("startOrReloadService", String::class.java, overrideClass)
+                .invoke(server, config.toString(), options)
+            awaitLocalListener(localPort)
+
+            val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", localPort))
+            val started = System.nanoTime()
+            val controlStatus = requestStatus(proxy, "https://cp.cloudflare.com/generate_204")
+            if (controlStatus != 204) throw IllegalStateException("Контрольный HTTPS-запрос вернул HTTP $controlStatus")
+            val latency = ((System.nanoTime() - started) / 1_000_000L).toInt().coerceAtLeast(1)
+
+            val services = linkedMapOf<String, Int?>()
+            services["YouTube"] = runCatching { requestStatus(proxy, "https://www.youtube.com/generate_204") }.getOrNull()
+            services["Instagram"] = runCatching { requestStatus(proxy, "https://www.instagram.com/robots.txt") }.getOrNull()
+            services["Telegram"] = runCatching { requestStatus(proxy, "https://api.telegram.org/getMe") }.getOrNull()
+
+            val speed = runCatching { measureDownloadMbps(proxy) }.getOrNull()
+            SingBoxProbeResult(latency, speed, services)
+        } finally {
+            runCatching { server.javaClass.getMethod("closeService").invoke(server) }
+        }
+    }
+
+    private fun ensureCommandServer(): Any {
+        commandServer?.let { return it }
+        val base = appContext.filesDir.resolve("singbox-probe").apply { mkdirs() }
+        val working = base.resolve("work").apply { mkdirs() }
+        val temp = base.resolve("temp").apply { mkdirs() }
+
+        val setupClass = Class.forName("io.nekohasekai.libbox.SetupOptions")
+        val setup = setupClass.getConstructor().newInstance()
+        invokeSetter(setup, "setBasePath", base.absolutePath)
+        invokeSetter(setup, "setWorkingPath", working.absolutePath)
+        invokeSetter(setup, "setTempPath", temp.absolutePath)
+        invokeSetter(setup, "setFixAndroidStack", true)
+        invokeSetter(setup, "setCommandServerListenPort", 0)
+        invokeSetter(setup, "setLogMaxLines", 80)
+        invokeSetter(setup, "setDebug", false)
+        val libboxClass = Class.forName("io.nekohasekai.libbox.Libbox")
+        libboxClass.getMethod("setup", setupClass).invoke(null, setup)
+
+        val platformClass = Class.forName("io.nekohasekai.libbox.PlatformInterface")
+        val handlerClass = Class.forName("io.nekohasekai.libbox.CommandServerHandler")
+        platformProxy = createPlatformProxy(platformClass)
+        handlerProxy = createHandlerProxy(handlerClass)
+        val serverClass = Class.forName("io.nekohasekai.libbox.CommandServer")
+        val server = serverClass.getConstructor(handlerClass, platformClass)
+            .newInstance(handlerProxy, platformProxy)
+        serverClass.getMethod("start").invoke(server)
+        commandServer = server
+        return server
+    }
+
+    private fun createHandlerProxy(type: Class<*>): Any =
+        JavaProxy.newProxyInstance(type.classLoader, arrayOf(type), InvocationHandler { _, method, _ ->
+            when (method.name) {
+                "connectSSHAgent" -> -1
+                "getSystemProxyStatus" -> Class.forName("io.nekohasekai.libbox.SystemProxyStatus").getConstructor().newInstance()
+                "toString" -> "ScanerProxyCommandServerHandler"
+                "hashCode" -> System.identityHashCode(this)
+                "equals" -> false
+                else -> null
+            }
+        })
+
+    private fun createPlatformProxy(type: Class<*>): Any =
+        JavaProxy.newProxyInstance(type.classLoader, arrayOf(type), InvocationHandler { _, method, args ->
+            when (method.name) {
+                "usePlatformAutoDetectInterfaceControl" -> true
+                "autoDetectInterfaceControl" -> {
+                    val fd = (args?.getOrNull(0) as? Number)?.toInt()
+                        ?: throw IllegalArgumentException("sing-box передал пустой socket fd")
+                    bindSocketToPhysicalNetwork(fd)
+                    null
+                }
+                "openTun" -> throw UnsupportedOperationException("TUN не используется в режиме проверки прокси")
+                "useProcFS" -> false
+                "findConnectionOwner" -> throw UnsupportedOperationException("Определение владельца соединения не требуется для mixed inbound")
+                "startDefaultInterfaceMonitor" -> {
+                    val listener = args?.getOrNull(0) ?: return@InvocationHandler null
+                    notifyDefaultInterface(listener)
+                    null
+                }
+                "closeDefaultInterfaceMonitor" -> null
+                "getInterfaces" -> createNetworkInterfaceIterator()
+                "underNetworkExtension" -> false
+                "includeAllNetworks" -> false
+                "readWIFIState" -> null
+                "systemCertificates" -> createStringIterator(emptyList())
+                "clearDNSCache" -> null
+                "sendNotification" -> null
+                "toString" -> "ScanerProxyPlatformInterface"
+                "hashCode" -> System.identityHashCode(this)
+                "equals" -> false
+                else -> defaultValue(method.returnType)
+            }
+        })
+
+    private fun selectPhysicalNetwork(): Network {
+        val candidates = connectivity.allNetworks.mapNotNull { network ->
+            val caps = connectivity.getNetworkCapabilities(network) ?: return@mapNotNull null
+            val wifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+            val cellular = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+            val ethernet = caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+            val vpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+            val internet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            if (isEligibleProxyProbeNetwork(internet, vpn, wifi, cellular, ethernet)) network else null
+        }
+        return candidates.firstOrNull { network ->
+            connectivity.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        } ?: candidates.firstOrNull() ?: throw IllegalStateException("Нет физической сети с доступом в интернет")
+    }
+
+    private fun bindSocketToPhysicalNetwork(fd: Int) {
+        val network = selectPhysicalNetwork()
+        val descriptor = ParcelFileDescriptor.fromFd(fd)
+        try {
+            network.bindSocket(descriptor.fileDescriptor)
+        } finally {
+            descriptor.close()
+        }
+    }
+
+    private fun notifyDefaultInterface(listener: Any) {
+        val network = selectPhysicalNetwork()
+        val properties = connectivity.getLinkProperties(network) ?: return
+        val name = properties.interfaceName ?: return
+        val iface = java.net.NetworkInterface.getByName(name) ?: return
+        val expensive = connectivity.getNetworkCapabilities(network)
+            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) != true
+        listener.javaClass.getMethod(
+            "updateDefaultInterface", String::class.java, Int::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType
+        ).invoke(listener, name, iface.index, expensive, false)
+    }
+
+    private fun createNetworkInterfaceIterator(): Any {
+        val physical = connectivity.allNetworks.mapNotNull { network ->
+            val caps = connectivity.getNetworkCapabilities(network) ?: return@mapNotNull null
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+                !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return@mapNotNull null
+            val properties = connectivity.getLinkProperties(network) ?: return@mapNotNull null
+            val name = properties.interfaceName ?: return@mapNotNull null
+            val iface = runCatching { java.net.NetworkInterface.getByName(name) }.getOrNull()
+                ?: return@mapNotNull null
+            if (!runCatching { iface.isUp && !iface.isLoopback }.getOrDefault(false)) return@mapNotNull null
+            Triple(iface, properties, caps)
+        }.distinctBy { it.first.name }
+
+        val boxClass = Class.forName("io.nekohasekai.libbox.NetworkInterface")
+        val values = physical.map { (iface, properties, caps) ->
+            boxClass.getConstructor().newInstance().also { value ->
+                invokeSetter(value, "setName", iface.name)
+                invokeSetter(value, "setIndex", iface.index)
+                invokeSetter(value, "setMtu", runCatching { iface.mtu }.getOrDefault(1500))
+                invokeSetter(value, "setFlags", OsConstants.IFF_UP or OsConstants.IFF_RUNNING)
+                invokeSetter(value, "setMetered", !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
+                invokeSetter(value, "setAddresses", createStringIterator(iface.interfaceAddresses.mapNotNull { address ->
+                    address.address?.hostAddress?.let { "$it/${address.networkPrefixLength}" }
+                }))
+                invokeSetter(value, "setDnsServer", createStringIterator(properties.dnsServers.mapNotNull { it.hostAddress }))
+                val kind = when {
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "InterfaceTypeWIFI"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "InterfaceTypeCellular"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "InterfaceTypeEthernet"
+                    else -> "InterfaceTypeOther"
+                }
+                val typeValue = runCatching {
+                    Class.forName("io.nekohasekai.libbox.Libbox").getField(kind).getInt(null)
+                }.getOrDefault(0)
+                invokeSetter(value, "setType", typeValue)
+            }
+        }
+        val iteratorClass = Class.forName("io.nekohasekai.libbox.NetworkInterfaceIterator")
+        return createIterator(iteratorClass, values)
+    }
+
+    private fun createStringIterator(values: List<String>): Any {
+        val type = Class.forName("io.nekohasekai.libbox.StringIterator")
+        return createIterator(type, values)
+    }
+
+    private fun createIterator(type: Class<*>, values: List<Any>): Any {
+        var index = 0
+        return JavaProxy.newProxyInstance(type.classLoader, arrayOf(type), InvocationHandler { _, method, _ ->
+            when (method.name) {
+                "hasNext" -> index < values.size
+                "next" -> values.getOrNull(index++) ?: throw NoSuchElementException("Iterator exhausted")
+                "len" -> values.size
+                "toString" -> "ScanerProxyIterator"
+                "hashCode" -> System.identityHashCode(values)
+                "equals" -> false
+                else -> defaultValue(method.returnType)
+            }
+        })
+    }
+
+    private fun awaitLocalListener(port: Int) {
+        repeat(50) {
+            try {
+                Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 150) }
+                return
+            } catch (_: Exception) {
+                Thread.sleep(100)
+            }
+        }
+        throw IllegalStateException("sing-box не открыл локальный тестовый порт")
+    }
+
+    private fun requestStatus(proxy: Proxy, address: String): Int {
+        val connection = URL(address).openConnection(proxy) as HttpsURLConnection
+        try {
+            connection.connectTimeout = 6500
+            connection.readTimeout = 8000
+            connection.requestMethod = "GET"
+            connection.instanceFollowRedirects = true
+            connection.setRequestProperty("Cache-Control", "no-cache")
+            connection.setRequestProperty("User-Agent", "Scaner-Proxy-X/1.11")
+            val status = connection.responseCode
+            runCatching {
+                (if (status in 200..399) connection.inputStream else connection.errorStream)?.use { stream ->
+                    val buffer = ByteArray(4096)
+                    while (stream.read(buffer) >= 0) Unit
+                }
+            }
+            return status
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun measureDownloadMbps(proxy: Proxy): Double? {
+        val connection = URL("https://speed.cloudflare.com/__down?bytes=1000000")
+            .openConnection(proxy) as HttpsURLConnection
+        try {
+            connection.connectTimeout = 6500
+            connection.readTimeout = 12000
+            connection.setRequestProperty("Cache-Control", "no-cache")
+            val started = System.nanoTime()
+            if (connection.responseCode !in 200..299) return null
+            var received = 0L
+            connection.inputStream.use { input ->
+                val buffer = ByteArray(32 * 1024)
+                while (received < 1_000_000L) {
+                    val read = input.read(buffer, 0, minOf(buffer.size.toLong(), 1_000_000L - received).toInt())
+                    if (read < 0) break
+                    received += read
+                }
+            }
+            val elapsedSeconds = (System.nanoTime() - started) / 1_000_000_000.0
+            if (received < 64 * 1024 || elapsedSeconds <= 0.0) return null
+            return received * 8.0 / elapsedSeconds / 1_000_000.0
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun invokeSetter(target: Any, name: String, value: Any) {
+        val method = target.javaClass.methods.firstOrNull { candidate ->
+            candidate.name == name && candidate.parameterCount == 1 &&
+                boxed(candidate.parameterTypes[0]).isAssignableFrom(boxed(value.javaClass))
+        } ?: return
+        method.invoke(target, value)
+    }
+
+    private fun boxed(type: Class<*>): Class<*> = when (type) {
+        Integer.TYPE -> Integer::class.java
+        java.lang.Boolean.TYPE -> java.lang.Boolean::class.java
+        java.lang.Long.TYPE -> java.lang.Long::class.java
+        else -> type
+    }
+
+    private fun defaultValue(type: Class<*>): Any? = when (type) {
+        java.lang.Boolean.TYPE -> false
+        Integer.TYPE -> 0
+        java.lang.Long.TYPE -> 0L
+        java.lang.Float.TYPE -> 0f
+        java.lang.Double.TYPE -> 0.0
+        else -> null
+    }
+
+    override fun close() {
+        synchronized(lock) {
+            commandServer?.let { server ->
+                runCatching { server.javaClass.getMethod("closeService").invoke(server) }
+                runCatching { server.javaClass.getMethod("close").invoke(server) }
+            }
+            commandServer = null
+            platformProxy = null
+            handlerProxy = null
+        }
+    }
+}
