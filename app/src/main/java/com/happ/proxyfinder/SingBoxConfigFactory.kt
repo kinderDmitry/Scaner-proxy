@@ -24,13 +24,13 @@ internal fun singBoxOutboundForProbe(item: ProxyItem): JSONObject? = runCatching
 
 private fun structuredOutbound(raw: String, item: ProxyItem): JSONObject? {
     val source = JSONObject(raw)
-    val type = source.optString("type").ifBlank { source.optString("protocol") }
+    val sourceType = source.optString("type").ifBlank { source.optString("protocol") }
         .lowercase(Locale.ROOT)
-    val normalized = when (type) {
+    val normalized = when (sourceType) {
         "ss" -> "shadowsocks"
         "hy2" -> "hysteria2"
         "socks5", "socks4", "socks4a" -> "socks"
-        else -> type
+        else -> sourceType
     }
     if (normalized !in SUPPORTED_TYPES) return null
     val outbound = JSONObject(source.toString())
@@ -42,33 +42,134 @@ private fun structuredOutbound(raw: String, item: ProxyItem): JSONObject? {
     if (!outbound.has("server_port")) outbound.put("server_port", item.port)
     if (outbound.optString("server") != item.host || outbound.optInt("server_port") != item.port) return null
 
-    // Clash-style aliases are normalized to sing-box's schema.
-    if (normalized == "shadowsocks" && !outbound.has("method") && source.has("cipher")) {
-        outbound.put("method", source.getString("cipher"))
-    }
-    if (normalized == "socks" && !outbound.has("version")) {
-        outbound.put("version", if (type == "socks4" || type == "socks4a") "4" else "5")
-    }
-    if (source.optBoolean("tls") && outbound.optJSONObject("tls") == null) {
-        val tls = JSONObject().put("enabled", true)
-        source.optString("servername").takeIf { it.isNotBlank() }?.let { tls.put("server_name", it) }
-        if (source.optBoolean("skip-cert-verify")) tls.put("insecure", true)
-        source.optString("client-fingerprint").takeIf { it.isNotBlank() }?.let {
-            tls.put("utls", JSONObject().put("enabled", true).put("fingerprint", it))
+    fun copyAlias(from: String, to: String) {
+        if (!outbound.has(to) && source.has(from) && !source.isNull(from)) {
+            outbound.put(to, source.get(from))
         }
-        outbound.put("tls", tls)
     }
-    source.optJSONObject("ws-opts")?.let { ws ->
-        val transport = JSONObject().put("type", "ws")
-        ws.optString("path").takeIf { it.isNotBlank() }?.let { transport.put("path", it) }
-        ws.optJSONObject("headers")?.let { transport.put("headers", it) }
-        outbound.put("transport", transport)
+
+    // Clash-style fields are translated to sing-box's canonical outbound schema.
+    copyAlias("cipher", "method")
+    copyAlias("alterId", "alter_id")
+    copyAlias("congestion-controller", "congestion_control")
+    copyAlias("udp-relay-mode", "udp_relay_mode")
+    copyAlias("private-key", "private_key")
+    copyAlias("public-key", "peer_public_key")
+    copyAlias("pre-shared-key", "pre_shared_key")
+    copyAlias("username", "username")
+    copyAlias("private-key", "private_key")
+
+    if (normalized == "socks" && !outbound.has("version")) {
+        outbound.put("version", if (sourceType == "socks4" || sourceType == "socks4a") "4" else "5")
     }
-    source.optJSONObject("grpc-opts")?.let { grpc ->
-        outbound.put("transport", JSONObject().put("type", "grpc")
-            .put("service_name", grpc.optString("grpc-service-name")))
+
+    if (normalized == "vmess" && !outbound.has("security")) {
+        outbound.put("security", source.optString("cipher").ifBlank { "auto" })
     }
-    if (normalized == "vless" && outbound.optString("security") == "reality") return null
+
+    if (normalized == "vless" || normalized == "vmess" || normalized == "trojan" ||
+        normalized == "hysteria" || normalized == "hysteria2" || normalized == "tuic" ||
+        normalized == "anytls" || normalized == "http"
+    ) {
+        val existingTls = outbound.optJSONObject("tls")
+        val tlsEnabled = source.optBoolean("tls") || source.has("servername") ||
+            source.has("sni") || source.has("reality-opts") || existingTls != null
+        if (tlsEnabled) {
+            val tls = existingTls ?: JSONObject().put("enabled", true)
+            if (!tls.has("enabled")) tls.put("enabled", true)
+            source.optString("servername").ifBlank { source.optString("sni") }
+                .takeIf { it.isNotBlank() }?.let { if (!tls.has("server_name")) tls.put("server_name", it) }
+            if (source.optBoolean("skip-cert-verify") && !tls.has("insecure")) tls.put("insecure", true)
+            source.optString("client-fingerprint").takeIf { it.isNotBlank() }?.let {
+                if (!tls.has("utls")) tls.put("utls", JSONObject().put("enabled", true).put("fingerprint", it))
+            }
+            source.optJSONObject("reality-opts")?.let { realitySource ->
+                val reality = JSONObject().put("enabled", true)
+                realitySource.optString("public-key").takeIf { it.isNotBlank() }?.let { reality.put("public_key", it) }
+                realitySource.optString("short-id").takeIf { it.isNotBlank() }?.let { reality.put("short_id", it) }
+                tls.put("reality", reality)
+            }
+            outbound.put("tls", tls)
+        }
+    }
+
+    if (normalized == "shadowsocks" && !outbound.has("method")) return null
+    if (normalized == "hysteria2") {
+        val obfsType = source.optString("obfs")
+        if (obfsType.isNotBlank() && outbound.optJSONObject("obfs") == null) {
+            outbound.put("obfs", JSONObject().put("type", obfsType)
+                .put("password", source.optString("obfs-password")))
+        }
+        source.optString("up").toIntOrNull()?.let { if (!outbound.has("up_mbps")) outbound.put("up_mbps", it) }
+        source.optString("down").toIntOrNull()?.let { if (!outbound.has("down_mbps")) outbound.put("down_mbps", it) }
+    }
+    if (normalized == "hysteria") {
+        source.optString("up").toIntOrNull()?.let { if (!outbound.has("up_mbps")) outbound.put("up_mbps", it) }
+        source.optString("down").toIntOrNull()?.let { if (!outbound.has("down_mbps")) outbound.put("down_mbps", it) }
+        copyAlias("auth", "auth_str")
+    }
+    if (normalized == "wireguard") {
+        if (!outbound.has("local_address")) {
+            val addresses = JSONArray()
+            source.optString("ip").takeIf { it.isNotBlank() }?.split(',')?.forEach { addresses.put(it.trim()) }
+            source.optString("ipv6").takeIf { it.isNotBlank() }?.split(',')?.forEach { addresses.put(it.trim()) }
+            if (addresses.length() > 0) outbound.put("local_address", addresses)
+        }
+        if (!outbound.has("peer_public_key") && source.has("public-key")) {
+            outbound.put("peer_public_key", source.getString("public-key"))
+        }
+        if (!outbound.has("private_key") && source.has("private-key")) {
+            outbound.put("private_key", source.getString("private-key"))
+        }
+        if (!outbound.has("reserved") && source.has("reserved")) {
+            val rawReserved = source.optJSONArray("reserved")
+            if (rawReserved != null) outbound.put("reserved", rawReserved)
+        }
+    }
+
+    val network = source.optString("network").lowercase(Locale.ROOT)
+    if (outbound.optJSONObject("transport") == null) {
+        source.optJSONObject("ws-opts")?.let { ws ->
+            val transport = JSONObject().put("type", "ws")
+            ws.optString("path").takeIf { it.isNotBlank() }?.let { transport.put("path", it) }
+            ws.optJSONObject("headers")?.let { transport.put("headers", it) }
+            outbound.put("transport", transport)
+        }
+        source.optJSONObject("grpc-opts")?.let { grpc ->
+            outbound.put("transport", JSONObject().put("type", "grpc")
+                .put("service_name", grpc.optString("grpc-service-name")))
+        }
+        if (outbound.optJSONObject("transport") == null) {
+            when (network) {
+                "ws", "websocket" -> {
+                    val transport = JSONObject().put("type", "ws")
+                        .put("path", source.optString("ws-path").ifBlank { "/" })
+                    source.optString("servername").takeIf { it.isNotBlank() }?.let {
+                        transport.put("headers", JSONObject().put("Host", it))
+                    }
+                    outbound.put("transport", transport)
+                }
+                "grpc" -> outbound.put("transport", JSONObject().put("type", "grpc")
+                    .put("service_name", source.optString("grpc-service-name")))
+                "http", "h2" -> outbound.put("transport", JSONObject().put("type", "http")
+                    .put("path", source.optString("path").ifBlank { "/" })
+                    .put("host", JSONArray(listOf(source.optString("servername").ifBlank { item.host }))))
+                "httpupgrade" -> outbound.put("transport", JSONObject().put("type", "httpupgrade")
+                    .put("path", source.optString("path").ifBlank { "/" }))
+            }
+        }
+    }
+
+    source.optJSONObject("plugin-opts")?.let { options ->
+        val plugin = source.optString("plugin")
+        if (plugin in setOf("obfs-local", "v2ray-plugin")) {
+            val values = options.keys().asSequence().map { key -> "$key=${options.optString(key)}" }.joinToString(";")
+            if (plugin.isNotBlank()) {
+                outbound.put("plugin", plugin)
+                outbound.put("plugin_opts", values)
+            }
+        }
+    }
     return outbound
 }
 
