@@ -5,25 +5,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProxyExportRankingTest {
-    private fun verified(id: String, latency: Int, protocol: String = "VLESS", raw: String = "vless://$id@example.com:443"): ProxyItem =
-        ProxyItem(
+    private fun verified(id: String, latency: Int, protocol: String = "VLESS", raw: String? = null): ProxyItem {
+        val uuid = java.util.UUID.nameUUIDFromBytes(id.toByteArray()).toString()
+        return ProxyItem(
             id = id,
             host = "example.com",
             port = 443,
             protocol = protocol,
             source = "test",
-            rawConfig = raw,
+            rawConfig = raw ?: "vless://$uuid@example.com:443?security=tls",
             checkStatus = "Проверен через HTTPS-туннель · HTTP 204",
             latencyMs = latency,
             checkedAt = 1_800_000_000_000L
         )
+    }
 
     @Test
     fun `export contains only verified supported configs and removes duplicates`() {
         val fast = verified("fast", 45)
         val slow = verified("slow", 420)
         val unverified = verified("unverified", 30).copy(checkStatus = "TCP доступен · HTTPS-туннель не подтверждён")
-        val unsupported = verified("unsupported", 20, protocol = "VMESS")
+        val unsupported = verified("unsupported", 20, protocol = "SHADOWSOCKSR", raw = "ssr://opaque")
 
         val result = rankExportableProxies(listOf(slow, unverified, fast, unsupported, fast.copy(id = "duplicate")))
 
@@ -77,7 +79,7 @@ class ProxyExportRankingTest {
 
         assertEquals("Scaner Proxy X Android", payload.getString("source"))
         assertEquals(2, configs.length())
-        assertEquals("vless://fast@example.com:443", configs.getJSONObject(0).getString("uri"))
+        assertEquals(fast.rawConfig, configs.getJSONObject(0).getString("uri"))
         assertEquals("socks://proxy.example:1080", configs.getJSONObject(1).getString("uri"))
     }
 
