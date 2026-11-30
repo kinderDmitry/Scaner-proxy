@@ -586,9 +586,9 @@ class ProxyRepository(private val context: Context) {
                 },
                 latencyMs = result.latencyMs,
                 downloadMbps = result.downloadMbps,
-                country = result.exitGeo?.country ?: item.country,
-                countryCode = result.exitGeo?.countryCode ?: item.countryCode,
-                city = result.exitGeo?.city ?: item.city,
+                country = result.exitGeo?.country.orEmpty(),
+                countryCode = result.exitGeo?.countryCode.orEmpty(),
+                city = result.exitGeo?.city.orEmpty(),
                 checkedAt = checkedAt
             )
         } catch (error: Exception) {
