@@ -1624,14 +1624,14 @@ private fun ProxyCard(item: ProxyItem, onFavorite: () -> Unit, onCheck: () -> Un
             }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                listOf("YouTube", "Instagram", "Telegram").forEach { service ->
+                listOf("YouTube", "Instagram", "Telegram Web").forEach { service ->
                     val result = serviceStatusForDisplay(item.checkStatus, service)
                     val tint = when (result) {
                         "✓" -> Green
                         "✕", "!" -> Red
                         else -> TextMuted
                     }
-                    Tag("$service $result", tint.copy(alpha = 0.10f), tint)
+                    Tag("${if (service == "Telegram Web") "TG Web" else service} $result", tint.copy(alpha = 0.10f), tint)
                 }
             }
             Spacer(Modifier.height(12.dp))
