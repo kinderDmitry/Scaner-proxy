@@ -68,6 +68,7 @@ class BuildSiteUploadJsonTest {
             verified("node-$index", protocol = "SOCKS5", rawConfig = "socks5://proxy$index.example:1080")
                 .copy(host = "proxy$index.example", port = 1080)
         }
+        assertEquals(1001, rankExportableProxies(items).size)
         val error = assertThrows(IllegalArgumentException::class.java) {
             buildSiteUploadJson(items)
         }
