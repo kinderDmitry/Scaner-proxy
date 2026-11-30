@@ -356,10 +356,17 @@ private fun uriOutbound(raw: String, item: ProxyItem): JSONObject? {
         }
         "socks", "socks5", "socks4", "socks4a" -> {
             base.put("type", "socks").put("version", if (scheme.startsWith("socks4")) "4" else "5")
-            val credentials = decodedUserInfo()
+            var credentials = decodedUserInfo()
+            // HAPP's SOCKS share links encode "username:password" as base64 in userinfo.
+            // In particular, "Og==" represents an unauthenticated SOCKS proxy.
+            if (credentials.isNotBlank() && !credentials.contains(':')) {
+                decodeBase64(credentials)?.takeIf { it.contains(':') }?.let { credentials = it }
+            }
             if (credentials.isNotBlank()) {
-                base.put("username", credentials.substringBefore(':'))
-                if (!scheme.startsWith("socks4")) base.put("password", credentials.substringAfter(':', ""))
+                val username = credentials.substringBefore(':')
+                val password = credentials.substringAfter(':', "")
+                if (username.isNotBlank()) base.put("username", username)
+                if (!scheme.startsWith("socks4") && password.isNotBlank()) base.put("password", password)
             }
         }
         "http", "https" -> {
