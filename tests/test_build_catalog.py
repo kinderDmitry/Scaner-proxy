@@ -379,7 +379,7 @@ class VerificationTests(unittest.TestCase):
         self.assertTrue(results["YouTube"]["ok"])
         self.assertFalse(results["Instagram"]["ok"])
         self.assertEqual(results["Instagram"]["status"], 403)
-        self.assertFalse(results["Telegram"]["ok"])
+        self.assertFalse(results["Telegram Web"]["ok"])
         self.assertEqual(results["Telegram"]["status"], 401)
         self.assertIn("https://web.telegram.org/a/", run.call_args_list[2].args[0])
 
