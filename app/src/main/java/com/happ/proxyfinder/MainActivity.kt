@@ -689,7 +689,7 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
         if (loading || autoCheckRunning) return
         val batch = allItems.filter { it.needsNativeTunnelCheck }
         if (batch.isEmpty()) {
-            Toast.makeText(context, "Нет новых SOCKS4/SOCKS5/HTTP/HTTPS/VLESS TCP+TLS узлов для полной проверки. Для VMess, Trojan, Shadowsocks, Hysteria2 и TUIC пока нужен отдельный протокольный модуль.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Нет новых узлов поддерживаемых HAPP-протоколов для полной проверки.", Toast.LENGTH_LONG).show()
             return
         }
         autoCheckRunning = true
@@ -1190,7 +1190,7 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
                         val scanFilters = SupportedProxyProtocols
                         Text("Протоколы для поиска", color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                         Text(if (scanFiltersSelected.isEmpty() || scanFiltersSelected.size == scanFilters.size) "Все поддерживаемые типы включены" else "Выбрано: ${scanFiltersSelected.joinToString(", ")}", color = AccentCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text("Доступны только общие типы HAPP и Hiddify: VLESS и SOCKS5.", color = TextMuted, fontSize = 11.sp)
+                        Text("Поддерживаются VLESS, VMess, Trojan, Shadowsocks, Hysteria, Hysteria2, TUIC, AnyTLS, WireGuard, SOCKS5, HTTP(S) и SSH.", color = TextMuted, fontSize = 11.sp)
                         MultiSelectChips(
                             items = scanFilters,
                             selected = scanFiltersSelected,
@@ -1323,59 +1323,10 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
                     Spacer(Modifier.width(8.dp))
                     Column(horizontalAlignment = Alignment.Start) {
                         Text(if (autoCheckRunning) "Проверка туннелей…" else "Проверить все ожидающие", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Text("$pendingNative SOCKS4/SOCKS5/HTTP/HTTPS/VLESS TCP+TLS требуют проверки или повторной проверки", fontSize = 11.sp, color = TextMuted)
+                        Text("$pendingNative узлов поддерживаемых HAPP-протоколов требуют проверки или повторной проверки", fontSize = 11.sp, color = TextMuted)
                     }
                 }
-                Text("Проверка выполняет протокольный handshake и реальный HTTPS-запрос для SOCKS/HTTP и VLESS TCP+TLS. Другие транспорты пока отмечаются как неподдерживаемые.", color = TextMuted, fontSize = 11.sp, lineHeight = 14.sp)
-            }
-            item(key = "bulkImport") {
-                if (allItems.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Button(
-                        onClick = { onBulkShare(exportItems) },
-                        enabled = exportItems.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
-                        shape = RoundedCornerShape(15.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = Color(0xFF06131C)),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 13.dp)
-                    ) {
-                        Icon(Icons.Default.OpenInNew, null, modifier = Modifier.size(19.dp))
-                        Spacer(Modifier.width(9.dp))
-                        Column(horizontalAlignment = Alignment.Start, modifier = Modifier.weight(1f)) {
-                            Text("Поделиться конфигурациями", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("${exportItems.size} узлов · Happ проверит и отсортирует по пингу", fontSize = 11.sp, color = Color(0xFF06151B))
-                        }
-                        Icon(Icons.Default.OpenInNew, null, modifier = Modifier.size(17.dp))
-                    }
-                    Text("Для Happ включены проверка при открытии и сортировка по задержке: быстрые узлы выше, недоступные — внизу. Перед первой проверки сохраняется предварительный порядок по результатам сканера.", color = TextMuted, fontSize = 11.sp, lineHeight = 14.sp, modifier = Modifier.padding(horizontal = 3.dp))
-                    OutlinedButton(
-                        onClick = { onCopyHappJson(exportItems) },
-                        enabled = exportItems.any { it.isExportReady && (it.protocol.equals("SOCKS5", true) || it.protocol.equals("VLESS", true)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Default.ContentCopy, null, tint = Green)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Скопировать проверенный JSON для HAPP", color = Green)
-                    }
-                    OutlinedButton(onClick = { onCopyAllJson(exportItems) }, enabled = exportItems.isNotEmpty(), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                        Icon(Icons.Default.ContentCopy, null, tint = AccentCyan)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Сохранить sing-box JSON для Hiddify", color = AccentCyan)
-                    }
-                    OutlinedButton(
-                        onClick = { onSaveSiteJson(exportItems) },
-                        enabled = exportItems.any { it.isExportReady && (it.protocol.equals("SOCKS5", true) || it.protocol.equals("VLESS", true)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Default.Download, null, tint = Green)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Скачать JSON для сайта", color = Green)
-                    }
-                    Text("Сохраняет только проверенные узлы с учётом выбранных фильтров. Этот файл загружается через форму на сайте.", color = TextMuted, fontSize = 11.sp, lineHeight = 14.sp)
-                    }
-                }
+                Text("Каждый узел проверяется через sing-box: реальный HTTPS-туннель, YouTube, Instagram, Telegram и замер загрузки. Неподдерживаемые форматы отклоняются.", color = TextMuted, fontSize = 11.sp, lineHeight = 14.sp)
             }
             item(key = "resultHeader") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -1437,7 +1388,7 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
             }
             item(key = "disclaimer") {
                 Text(
-                    "В HAPP JSON включаются только подтверждённые HTTPS-туннели SOCKS5 и VLESS TCP+TLS. Полный HTTPS-туннель проверяется у SOCKS4/SOCKS5/HTTP/HTTPS и VLESS TCP+TLS. Для VMess, Trojan, Shadowsocks, Hysteria2, TUIC и неподдерживаемых транспортов VLESS рабочий туннель не подтверждается.",
+                    "В HAPP попадают только конфигурации, прошедшие реальный HTTPS-запрос через sing-box. Поддерживаемые протоколы проверяются собственным outbound; неподдерживаемые транспорты и неполные профили не публикуются.",
                     color = TextMuted.copy(alpha = 0.75f), fontSize = 11.sp, lineHeight = 14.sp,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)
                 )
