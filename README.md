@@ -58,7 +58,7 @@ The Android scanner embeds sing-box/libbox 1.14.4 and tests each supported candi
 
 For each successfully established tunnel the app:
 - requires a real HTTPS HTTP 204 round-trip through the candidate;
-- separately checks YouTube (`youtube.com/generate_204`), Instagram (`instagram.com/robots.txt`) and Telegram (`api.telegram.org/getMe`);
+- separately checks YouTube (`youtube.com/generate_204`), Instagram (`instagram.com/robots.txt`) and Telegram Web (`web.telegram.org/a/`);
 - measures download throughput using a 1 MB Cloudflare download and stores the measured Mbps value;
 - stores per-service outcomes, latency and speed in the local SQLite catalog.
 
