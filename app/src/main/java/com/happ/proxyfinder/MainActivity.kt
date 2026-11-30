@@ -1113,6 +1113,7 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
                     }
                     Text(publishStatus, color = TextMuted, fontSize = 11.sp, lineHeight = 15.sp)
                     Text(GitHubPublisher.SUBSCRIPTION_URL, color = AccentCyanSoft, fontSize = 10.sp)
+                    Text("sing-box/libbox 1.14.4 · GPL-3.0. Исходный код и полный текст лицензии включены в репозиторий.", color = TextMuted, fontSize = 10.sp, lineHeight = 14.sp)
                 }
             }
 
