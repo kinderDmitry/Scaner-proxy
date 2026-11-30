@@ -17,9 +17,17 @@ class ServiceCheckSummaryTest {
     }
 
     @Test
-    fun telegramUnauthorizedApiResponseStillConfirmsReachability() {
+    fun telegramUnauthorizedApiResponseIsNotReportedAsWorking() {
         val summary = formatServiceCheckSummary(
             mapOf("YouTube" to 204, "Instagram" to 200, "Telegram" to 401)
+        )
+        assertTrue(summary.contains("Telegram ✗ HTTP 401"))
+    }
+
+    @Test
+    fun telegramWebRedirectConfirmsServiceReachability() {
+        val summary = formatServiceCheckSummary(
+            mapOf("YouTube" to 204, "Instagram" to 200, "Telegram" to 302)
         )
         assertTrue(summary.contains("Telegram ✓"))
     }
