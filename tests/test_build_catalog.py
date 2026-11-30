@@ -6,6 +6,7 @@ import json
 import os
 import tempfile
 import unittest
+from types import SimpleNamespace
 import urllib.parse
 from pathlib import Path
 from types import SimpleNamespace
