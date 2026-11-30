@@ -28,6 +28,7 @@ private fun structuredOutbound(raw: String, item: ProxyItem): JSONObject? {
         .lowercase(Locale.ROOT)
     val normalized = when (sourceType) {
         "ss" -> "shadowsocks"
+        "https" -> "http"
         "hy2" -> "hysteria2"
         "socks5", "socks4", "socks4a" -> "socks"
         else -> sourceType
@@ -72,7 +73,8 @@ private fun structuredOutbound(raw: String, item: ProxyItem): JSONObject? {
         normalized == "anytls" || normalized == "http"
     ) {
         val existingTls = outbound.optJSONObject("tls")
-        val tlsEnabled = source.optBoolean("tls") || source.has("servername") ||
+        val tlsEnabled = normalized in setOf("trojan", "hysteria", "hysteria2", "tuic", "anytls") ||
+            sourceType == "https" || source.optBoolean("tls") || source.has("servername") ||
             source.has("sni") || source.has("reality-opts") || existingTls != null
         if (tlsEnabled) {
             val tls = existingTls ?: JSONObject().put("enabled", true)
