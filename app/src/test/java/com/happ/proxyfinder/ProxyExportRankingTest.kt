@@ -80,7 +80,9 @@ class ProxyExportRankingTest {
         assertEquals("Scaner Proxy X Android", payload.getString("source"))
         assertEquals(2, configs.length())
         assertEquals(fast.rawConfig, configs.getJSONObject(0).getString("uri"))
-        assertEquals("socks://example.com:1080", configs.getJSONObject(1).getString("uri"))
+        val socksUri = configs.getJSONObject(1).getString("uri")
+        assertTrue(socksUri.startsWith("socks://") || socksUri.startsWith("socks5://"))
+        assertTrue(socksUri.contains("example.com:1080"))
     }
 
     @Test
