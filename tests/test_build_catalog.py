@@ -42,6 +42,14 @@ class FeedParsingTests(unittest.TestCase):
         self.assertEqual(item["username"], "alice")
         self.assertEqual(item["password"], "p@ss")
 
+    def test_decodes_already_normalized_happ_socks_credentials_for_sing_box(self):
+        item = mod.parse_link("socks://YWxpY2U6cEBzcw==@proxy.example:1080")
+        self.assertEqual(item["username"], "alice")
+        self.assertEqual(item["password"], "p@ss")
+        outbound = mod.to_singbox_outbound(item)
+        self.assertEqual(outbound["username"], "alice")
+        self.assertEqual(outbound["password"], "p@ss")
+
     def test_rejects_unsupported_or_malformed_links(self):
         self.assertIsNone(mod.parse_link("vmess://abc"))
         self.assertIsNone(mod.parse_link("vless://uuid@example.com"))
