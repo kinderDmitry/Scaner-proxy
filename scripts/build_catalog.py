@@ -336,45 +336,191 @@ def lookup_geo(host: str) -> dict[str, str]:
         return {"country": "", "countryCode": "", "city": "", "name": "❗"}
 
 
-def to_singbox_outbound(item: dict[str, Any]) -> dict[str, Any]:
-    if item["protocol"] == "SOCKS5":
-        out = {"type": "socks", "tag": "proxy", "server": item["host"], "server_port": item["port"], "version": "5"}
-        if item.get("username"):
-            out["username"], out["password"] = item["username"], item.get("password", "")
-        return out
-    q = item["query"]
-    out = {"type": "vless", "tag": "proxy", "server": item["host"], "server_port": item["port"],
-           "uuid": item["uuid"], "tls": {"enabled": False}}
-    security = q.get("security", "none").lower()
-    if security in {"tls", "reality"}:
-        tls = {"enabled": True, "server_name": q.get("sni") or q.get("servername") or item["host"]}
-        if q.get("alpn"):
-            tls["alpn"] = [x for x in q["alpn"].split(",") if x]
-        if q.get("fp"):
-            tls["utls"] = {"enabled": True, "fingerprint": q["fp"]}
-        if security == "reality":
-            reality = {"enabled": True}
-            if q.get("pbk"): reality["public_key"] = q["pbk"]
-            if q.get("sid"): reality["short_id"] = q["sid"]
-            tls["reality"] = reality
-        out["tls"] = tls
-    if q.get("flow"):
-        out["flow"] = q["flow"]
-    transport = q.get("type", "tcp").lower()
-    if transport == "ws":
-        ws = {"type": "ws", "path": q.get("path", "/")}
-        if q.get("host"): ws["headers"] = {"Host": q["host"]}
-        out["transport"] = ws
-    elif transport == "grpc":
-        out["transport"] = {"type": "grpc", "service_name": q.get("serviceName", "")}
-    elif transport in {"httpupgrade", "http-upgrade"}:
-        upgrade = {"type": "httpupgrade", "path": q.get("path", "/")}
-        if q.get("host"): upgrade["host"] = q["host"]
-        out["transport"] = upgrade
-    elif transport not in {"tcp", "raw", ""}:
-        raise ValueError("Unsupported VLESS transport: " + transport)
-    return out
+def _tls_options(query: dict[str, str], default_server_name: str) -> dict[str, Any]:
+    tls: dict[str, Any] = {"enabled": True}
+    server_name = query.get("sni") or query.get("servername") or default_server_name
+    if server_name:
+        tls["server_name"] = server_name
+    alpn = query.get("alpn", "")
+    if alpn:
+        tls["alpn"] = [part.strip() for part in alpn.split(",") if part.strip()]
+    fingerprint = query.get("fp") or query.get("client-fingerprint")
+    if fingerprint and fingerprint != "none":
+        tls["utls"] = {"enabled": True, "fingerprint": fingerprint}
+    if query.get("allowinsecure") == "1" or query.get("insecure") == "1":
+        tls["insecure"] = True
+    if query.get("security", "").lower() == "reality" or query.get("pbk"):
+        public_key = query.get("pbk") or query.get("public_key")
+        if not public_key:
+            raise ValueError("Reality profile is missing its public key")
+        reality: dict[str, Any] = {"enabled": True, "public_key": public_key}
+        if query.get("sid"):
+            reality["short_id"] = query["sid"]
+        tls["reality"] = reality
+    return tls
 
+
+def _transport_options(network: str, query: dict[str, str]) -> dict[str, Any] | None:
+    network = (network or "tcp").lower()
+    if network in {"", "tcp", "raw"}:
+        return None
+    if network in {"ws", "websocket"}:
+        transport: dict[str, Any] = {"type": "ws", "path": query.get("path") or "/"}
+        host = query.get("host")
+        if host:
+            transport["headers"] = {"Host": host}
+        return transport
+    if network == "grpc":
+        return {"type": "grpc", "service_name": query.get("servicename") or query.get("service_name") or query.get("path", "").lstrip("/")}
+    if network in {"httpupgrade", "http-upgrade"}:
+        transport = {"type": "httpupgrade", "path": query.get("path") or "/"}
+        if query.get("host"):
+            transport["host"] = query["host"]
+        return transport
+    if network in {"http", "h2"}:
+        return {"type": "http", "path": query.get("path") or "/",
+                "host": [query.get("host") or query.get("sni") or "localhost"]}
+    raise ValueError("Unsupported sing-box transport: " + network)
+
+
+def to_singbox_outbound(item: dict[str, Any]) -> dict[str, Any]:
+    protocol = item["protocol"]
+    query = item.get("query") or {}
+    out: dict[str, Any] = {
+        "tag": "proxy", "server": item["host"], "server_port": item["port"]
+    }
+    if protocol == "VLESS":
+        out.update({"type": "vless", "uuid": item["uuid"]})
+        if query.get("flow"):
+            out["flow"] = query["flow"]
+        security = query.get("security", "none").lower()
+        if security in {"tls", "reality"}:
+            out["tls"] = _tls_options(query, item["host"])
+        transport = _transport_options(query.get("type", "tcp"), query)
+        if transport:
+            out["transport"] = transport
+        return out
+    if protocol == "VMESS":
+        data = item["vmess"]
+        out.update({"type": "vmess", "uuid": str(data["id"]),
+                    "security": str(data.get("scy") or "auto"),
+                    "alter_id": int(data.get("aid") or 0)})
+        network = str(data.get("net") or "tcp").lower()
+        if network in {"ws", "websocket"}:
+            transport: dict[str, Any] = {"type": "ws", "path": data.get("path") or "/"}
+            if data.get("host"):
+                transport["headers"] = {"Host": data["host"]}
+            out["transport"] = transport
+        elif network == "grpc":
+            out["transport"] = {"type": "grpc", "service_name": data.get("path") or ""}
+        elif network in {"http", "h2"}:
+            out["transport"] = {"type": "http", "path": data.get("path") or "/",
+                                "host": [data.get("host") or item["host"]]}
+        elif network not in {"", "tcp", "raw"}:
+            raise ValueError("Unsupported VMess transport: " + network)
+        if str(data.get("tls") or "").lower() in {"tls", "true", "reality"}:
+            out["tls"] = {"enabled": True, "server_name": data.get("sni") or data.get("host") or item["host"]}
+        return out
+    if protocol == "TROJAN":
+        out.update({"type": "trojan", "password": item.get("username") or item.get("password") or "",
+                    "tls": _tls_options(query, item["host"])})
+        transport = _transport_options(query.get("type", "tcp"), query)
+        if transport:
+            out["transport"] = transport
+        if not out["password"]:
+            raise ValueError("Trojan password is missing")
+        return out
+    if protocol == "SHADOWSOCKS":
+        out.update({"type": "shadowsocks", "method": item["method"], "password": item["password"]})
+        plugin = query.get("plugin", "")
+        if plugin:
+            parts = plugin.split(";")
+            if parts[0] not in {"obfs-local", "v2ray-plugin"}:
+                raise ValueError("Unsupported Shadowsocks plugin: " + parts[0])
+            out["plugin"] = parts[0]
+            out["plugin_opts"] = ";".join(parts[1:])
+        return out
+    if protocol == "SOCKS5":
+        out.update({"type": "socks", "version": "5"})
+        if item.get("username"):
+            out["username"] = item["username"]
+            out["password"] = item.get("password", "")
+        return out
+    if protocol in {"HTTP", "HTTPS"}:
+        out["type"] = "http"
+        if item.get("username"):
+            out["username"] = item["username"]
+            out["password"] = item.get("password", "")
+        if protocol == "HTTPS":
+            out["tls"] = _tls_options(query, item["host"])
+        return out
+    if protocol == "HYSTERIA2":
+        password = item.get("username") or item.get("password") or ""
+        if not password:
+            raise ValueError("Hysteria2 password is missing")
+        out.update({"type": "hysteria2", "password": password, "tls": _tls_options(query, item["host"])})
+        obfs = query.get("obfs")
+        if obfs:
+            if obfs != "salamander":
+                raise ValueError("Unsupported Hysteria2 obfuscation")
+            out["obfs"] = {"type": obfs, "password": query.get("obfs-password", "")}
+        for source, target in (("upmbps", "up_mbps"), ("downmbps", "down_mbps")):
+            if query.get(source):
+                out[target] = int(query[source])
+        return out
+    if protocol == "HYSTERIA":
+        out.update({"type": "hysteria", "tls": _tls_options(query, item["host"])})
+        auth = item.get("username") or item.get("password")
+        if auth:
+            out["auth_str"] = auth
+        if query.get("obfs"):
+            out["obfs"] = query["obfs"]
+        for source, target in (("upmbps", "up_mbps"), ("downmbps", "down_mbps")):
+            if query.get(source):
+                out[target] = int(query[source])
+        return out
+    if protocol == "TUIC":
+        uuid = item.get("username", "")
+        password = item.get("password", "")
+        if not uuid or not password:
+            raise ValueError("TUIC UUID/password are missing")
+        out.update({"type": "tuic", "uuid": uuid, "password": password,
+                    "tls": _tls_options(query, item["host"])})
+        for key in ("congestion_control", "udp_relay_mode", "heartbeat"):
+            if query.get(key):
+                out[key] = query[key]
+        return out
+    if protocol == "ANYTLS":
+        password = item.get("username") or item.get("password") or ""
+        if not password:
+            raise ValueError("AnyTLS password is missing")
+        out.update({"type": "anytls", "password": password, "tls": _tls_options(query, item["host"])})
+        return out
+    if protocol == "WIREGUARD":
+        private_key = item.get("username") or ""
+        public_key = query.get("public_key") or query.get("publickey")
+        addresses = query.get("address") or query.get("local_address")
+        if not private_key or not public_key or not addresses:
+            raise ValueError("WireGuard private/public key and local address are required")
+        out.update({"type": "wireguard", "private_key": private_key,
+                    "peer_public_key": public_key,
+                    "local_address": [part.strip() for part in addresses.split(",") if part.strip()]})
+        if query.get("pre_shared_key"):
+            out["pre_shared_key"] = query["pre_shared_key"]
+        if query.get("mtu"):
+            out["mtu"] = int(query["mtu"])
+        if query.get("reserved"):
+            out["reserved"] = [int(part.strip()) for part in query["reserved"].split(",")]
+        return out
+    if protocol == "SSH":
+        user = item.get("username") or "root"
+        out.update({"type": "ssh", "user": user})
+        if item.get("password"):
+            out["password"] = item["password"]
+        if query.get("private_key"):
+            out["private_key"] = query["private_key"]
+        return out
+    raise ValueError("Unsupported protocol: " + protocol)
 
 
 def check_services(local_port: int) -> dict[str, dict[str, Any]]:
@@ -386,7 +532,8 @@ def check_services(local_port: int) -> dict[str, dict[str, Any]]:
                 "--write-out", "%{http_code}", "--max-time", "5", "--connect-timeout", "2",
                 "--proxy", proxy, url], capture_output=True, text=True, timeout=6)
             status = int(result.stdout.strip()) if result.returncode == 0 and result.stdout.strip().isdigit() else None
-            results[name] = {"ok": status is not None and 200 <= status < 400, "status": status}
+            reachable = status is not None and (200 <= status < 400 or (name == "Telegram" and status == 401))
+            results[name] = {"ok": reachable, "status": status}
         except (OSError, ValueError, subprocess.SubprocessError):
             results[name] = {"ok": False, "status": None}
     return results
