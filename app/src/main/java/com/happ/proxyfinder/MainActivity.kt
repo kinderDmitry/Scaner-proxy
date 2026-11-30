@@ -1670,6 +1670,18 @@ private fun ProxyCard(item: ProxyItem, onFavorite: () -> Unit, onCheck: () -> Un
                 SmallMetric("Оценка", if (item.qualityScore > 5) "${item.qualityScore}/100" else "—", Icons.Default.CheckCircle, Modifier.weight(1f))
                 SmallMetric("Страна", if (item.countryCode.isNotBlank()) countryFlag(item.countryCode) + " " + item.countryCode.uppercase() else "🏳️", Icons.Default.LocationOn, Modifier.weight(1f))
             }
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("YouTube", "Instagram", "Telegram").forEach { service ->
+                    val result = serviceStatusForDisplay(item.checkStatus, service)
+                    val tint = when (result) {
+                        "✓" -> Green
+                        "✕", "!" -> Red
+                        else -> TextMuted
+                    }
+                    Tag("$service $result", tint.copy(alpha = 0.10f), tint)
+                }
+            }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(onClick = onShare, modifier = Modifier.weight(1.1f), shape = RoundedCornerShape(11.dp), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 9.dp)) {
