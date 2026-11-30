@@ -914,7 +914,7 @@ def verify_records(raw: list[tuple[str, str, dict[str, str]]], sing_box: str,
     cache = verified_cache or {}
     for item in items:
         cached = cache.get(canonical_cache_key(item["uri"]))
-        if cached is None:
+        if cached is None or not is_public_host(item["host"]):
             uncached.append(item)
             continue
         reused = dict(cached)
