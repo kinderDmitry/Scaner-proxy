@@ -112,6 +112,15 @@ internal class BoundedInputStream(input: InputStream, private val maxBytes: Long
 
 /** Fetches public configuration feeds. Feed contents are untrusted input and are never executed. */
 
+internal fun probeFailureStatus(error: Throwable): String {
+    val detail = error.message?.take(100)?.ifBlank { null } ?: error.javaClass.simpleName
+    return if (error is LinkageError) {
+        "Ошибка загрузки нативного движка sing-box: $detail"
+    } else {
+        "Проверка sing-box не пройдена: $detail"
+    }
+}
+
 internal fun formatServiceCheckSummary(statuses: Map<String, Int?>): String {
     val labels = listOf("YouTube", "Instagram", "Telegram")
     return labels.joinToString(" · ") { name ->
@@ -587,9 +596,16 @@ class ProxyRepository(private val context: Context) {
                 city = result.exitGeo?.city.orEmpty(),
                 checkedAt = checkedAt
             )
+        } catch (error: LinkageError) {
+            item.copy(
+                checkStatus = probeFailureStatus(error),
+                latencyMs = null,
+                downloadMbps = null,
+                checkedAt = checkedAt
+            )
         } catch (error: Exception) {
             if (error is kotlinx.coroutines.CancellationException) throw error
-            val reason = error.message?.take(100)?.ifBlank { null } ?: error.javaClass.simpleName
+            val reason = probeFailureStatus(error)
             val tcpReachable = runCatching {
                 probeSocketFactory().createSocket().use { socket ->
                     socket.connect(InetSocketAddress(item.host, item.port), 1800)
