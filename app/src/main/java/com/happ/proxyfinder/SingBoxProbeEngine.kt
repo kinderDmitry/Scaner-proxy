@@ -221,6 +221,14 @@ internal class SingBoxProbeEngine(context: Context) : Closeable {
                     address.address?.hostAddress?.let { "$it/${address.networkPrefixLength}" }
                 }))
                 invokeSetter(value, "setDnsServer", createStringIterator(properties.dnsServers.mapNotNull { it.hostAddress }))
+                invokeSetter(value, "setDnsSearchDomain", createStringIterator(
+                    properties.domains?.split(Regex("[,\\s]+"))?.filter { it.isNotBlank() }.orEmpty()
+                ))
+                invokeSetter(value, "setGateway", createStringIterator(
+                    properties.routes.filter { it.destination.prefixLength == 0 }
+                        .mapNotNull { it.gateway }.filterNot { it.isAnyLocalAddress }
+                        .mapNotNull { it.hostAddress }
+                ))
                 val kind = when {
                     caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "InterfaceTypeWIFI"
                     caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "InterfaceTypeCellular"
