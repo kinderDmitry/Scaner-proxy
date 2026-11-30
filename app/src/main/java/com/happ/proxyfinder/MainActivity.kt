@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.delay
@@ -931,7 +932,6 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
                 channel.close()
                 geoChannel.close()
                 publishSignals.close()
-                publisherWorker.cancel()
                 geoWorker.cancel()
                 workers.forEach { it.cancel() }
                 sourceStatus = "Потоковое сканирование прервано"
@@ -940,7 +940,7 @@ private fun ProxyFinderScreen(repo: ProxyRepository, githubPublisher: GitHubPubl
                 channel.close()
                 geoChannel.close()
                 publishSignals.close()
-                publisherWorker.cancel()
+                withContext(NonCancellable) { publisherWorker.join() }
                 geoWorker.cancel()
                 workers.forEach { it.cancel() }
                 loading = false
