@@ -33,6 +33,15 @@ class ServiceCheckSummaryTest {
     }
 
     @Test
+    fun physicalProbeNetworkMustHaveInternetAndMustNotBeVpn() {
+        assertTrue(isEligibleProxyProbeNetwork(true, false, true, false, false))
+        assertTrue(isEligibleProxyProbeNetwork(true, false, false, true, false))
+        assertTrue(!isEligibleProxyProbeNetwork(true, true, true, false, false))
+        assertTrue(!isEligibleProxyProbeNetwork(false, false, true, false, false))
+        assertTrue(!isEligibleProxyProbeNetwork(true, false, false, false, false))
+    }
+
+    @Test
     fun cardStatusParserDistinguishesServiceStates() {
         val status = "Проверен через HTTPS-туннель · YouTube ✓ · Instagram ✗ HTTP 403 · Telegram ❗ нет ответа"
         assertEquals("✓", serviceStatusForDisplay(status, "YouTube"))
