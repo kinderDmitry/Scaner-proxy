@@ -8,8 +8,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-private const val LIBBOX_VERSION = "1.14.6"
-private const val LIBBOX_AAR_SHA256 = "bac5c1d8e2f0c47cf3a9baa64250e8b5fd4a6075c0a41846df31006c1698ba95"
+val libboxVersion = "1.14.6"
+val libboxAarSha256 = "bac5c1d8e2f0c47cf3a9baa64250e8b5fd4a6075c0a41846df31006c1698ba95"
 
 fun sha256Hex(file: File): String {
     val digest = MessageDigest.getInstance("SHA-256")
@@ -28,7 +28,7 @@ val libboxAar = layout.projectDirectory.file("libs/libbox.aar")
 val downloadLibboxAar by tasks.registering {
     outputs.file(libboxAar)
     outputs.upToDateWhen {
-        libboxAar.asFile.isFile && sha256Hex(libboxAar.asFile) == LIBBOX_AAR_SHA256
+        libboxAar.asFile.isFile && sha256Hex(libboxAar.asFile) == libboxAarSha256
     }
     doLast {
         val target = libboxAar.asFile
@@ -36,7 +36,7 @@ val downloadLibboxAar by tasks.registering {
         val partial = File(target.parentFile, "${target.name}.part")
         try {
             val connection = URL(
-                "https://github.com/singbox-android/libbox/releases/download/$LIBBOX_VERSION/libbox.aar"
+                "https://github.com/singbox-android/libbox/releases/download/$libboxVersion/libbox.aar"
             ).openConnection().apply {
                 connectTimeout = 30_000
                 readTimeout = 180_000
@@ -45,7 +45,7 @@ val downloadLibboxAar by tasks.registering {
                 partial.outputStream().use { output -> input.copyTo(output) }
             }
             val actualSha256 = sha256Hex(partial)
-            check(actualSha256 == LIBBOX_AAR_SHA256) {
+            check(actualSha256 == libboxAarSha256) {
                 "libbox $LIBBOX_VERSION SHA-256 mismatch: $actualSha256"
             }
             partial.copyTo(target, overwrite = true)
