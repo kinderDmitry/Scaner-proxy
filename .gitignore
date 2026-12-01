@@ -4,3 +4,7 @@ local.properties
 .idea/
 *.iml
 app/build/
+
+# Downloaded official libbox AAR (verified by SHA-256 during Gradle build)
+app/libs/libbox.aar
+app/libs/libbox.aar.part
