@@ -38,7 +38,7 @@ class SingBoxServiceLifecycleTest {
 
     @Test
     fun rejectsReloadAfterNativeServerHasBeenClosed() {
-        val lifecycle = SingBoxServiceLifecycle({}, {}, {})
+        val lifecycle = SingBoxServiceLifecycle({ _, _ -> }, {}, {})
         lifecycle.close()
 
         assertThrows(IllegalStateException::class.java) {
