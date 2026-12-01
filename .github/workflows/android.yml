@@ -43,6 +43,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Go for native binary inspection
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.11'
+
       # Keep the debug signing key stable between CI builds so newer APKs can
       # update an installed copy instead of being rejected for a signature mismatch.
       - name: Restore stable debug signing key
@@ -93,6 +98,23 @@ jobs:
 
       - name: Build debug APK
         run: gradle assembleDebug -PappVersionCode="$GITHUB_RUN_NUMBER" --stacktrace
+
+      - name: Verify embedded sing-box binary
+        shell: bash
+        run: |
+          LIBBOX="$RUNNER_TEMP/libbox.so"
+          unzip -p app/build/outputs/apk/debug/app-debug.apk lib/arm64-v8a/libbox.so > "$LIBBOX"
+          LIBBOX_SHA256="$(sha256sum "$LIBBOX" | awk '{print $1}')"
+          echo "libbox.so SHA-256: $LIBBOX_SHA256"
+          if [ "$LIBBOX_SHA256" = "f925f21c802085f67ea1cfbc35b1622a0ee4a11f9cac810fbfa02d5e9e50f6b7" ]; then
+            echo "::error::APK still contains the old libbox binary from build 459/461"
+            exit 1
+          fi
+          go version -m "$LIBBOX" | tee "$RUNNER_TEMP/libbox-build-info.txt"
+          if grep -q 'go1.26.8' "$RUNNER_TEMP/libbox-build-info.txt"; then
+            echo "::error::APK still embeds the old Go 1.26.8 runtime"
+            exit 1
+          fi
 
       - name: Verify APK update metadata
         shell: bash
