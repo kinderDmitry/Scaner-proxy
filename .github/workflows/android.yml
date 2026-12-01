@@ -11,6 +11,7 @@ on:
       - '**.yml'
       - 'gradle.properties'
       - 'README.md'
+      - 'scripts/**'
 
   pull_request:
     branches: [ main, master ]
@@ -21,6 +22,7 @@ on:
       - '**.yml'
       - 'gradle.properties'
       - 'README.md'
+      - 'scripts/**'
 
 permissions:
   contents: read
@@ -43,7 +45,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Go for native binary inspection
+      - name: Set up Go 1.26.11 toolchain
         uses: actions/setup-go@v5
         with:
           go-version: '1.26.11'
@@ -91,7 +93,14 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
 
       - name: Install Android SDK packages
-        run: '"$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"'
+        run: '"$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "ndk;28.0.13004108"'
+
+      - name: Build libbox from source with Go 1.26.11
+        env:
+          LIBBOX_VERSION: v1.14.6
+        run: |
+          bash -n scripts/build-libbox.sh
+          bash scripts/build-libbox.sh
 
       - name: Run unit tests
         run: gradle testDebugUnitTest -PappVersionCode="$GITHUB_RUN_NUMBER" --stacktrace
