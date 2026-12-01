@@ -60,7 +60,7 @@ internal class SingBoxProbeEngine(context: Context) : Closeable {
     private val appContext = context.applicationContext
     private val connectivity = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     private val lock = Any()
-    private var commandServer: Any? = null
+    private var serviceLifecycle: SingBoxServiceLifecycle? = null
     private var platformProxy: Any? = null
     private var handlerProxy: Any? = null
 
@@ -87,13 +87,13 @@ internal class SingBoxProbeEngine(context: Context) : Closeable {
             .put("route", JSONObject().put("final", outboundTag).put("auto_detect_interface", true))
 
         val server = ensureCommandServer()
-        return try {
-            val overrideClass = Class.forName("io.nekohasekai.libbox.OverrideOptions")
-            val options = overrideClass.getConstructor().newInstance()
-            invokeSetter(options, "setAutoRedirect", false)
-            server.javaClass.getMethod("startOrReloadService", String::class.java, overrideClass)
-                .invoke(server, config.toString(), options)
-            awaitLocalListener(localPort)
+        val overrideClass = Class.forName("io.nekohasekai.libbox.OverrideOptions")
+        val options = overrideClass.getConstructor().newInstance()
+        invokeSetter(options, "setAutoRedirect", false)
+        server.startOrReload(config.toString(), options)
+        awaitLocalListener(localPort)
+
+        return run {
 
             val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", localPort))
             val started = System.nanoTime()
@@ -111,13 +111,11 @@ internal class SingBoxProbeEngine(context: Context) : Closeable {
             // the actual egress IP rather than the proxy server's DNS address.
             val exitGeo = runCatching { lookupExitGeo(proxy) }.getOrNull()
             SingBoxProbeResult(latency, speed, services, exitGeo)
-        } finally {
-            runCatching { server.javaClass.getMethod("closeService").invoke(server) }
         }
     }
 
-    private fun ensureCommandServer(): Any {
-        commandServer?.let { return it }
+    private fun ensureCommandServer(): SingBoxServiceLifecycle {
+        serviceLifecycle?.let { return it }
         val base = appContext.filesDir.resolve("singbox-probe").apply { mkdirs() }
         val working = base.resolve("work").apply { mkdirs() }
         val temp = base.resolve("temp").apply { mkdirs() }
@@ -139,12 +137,25 @@ internal class SingBoxProbeEngine(context: Context) : Closeable {
         platformProxy = createPlatformProxy(platformClass)
         handlerProxy = createHandlerProxy(handlerClass)
         val serverClass = Class.forName("io.nekohasekai.libbox.CommandServer")
-        val server = serverClass.getConstructor(handlerClass, platformClass)
+        val nativeServer = serverClass.getConstructor(handlerClass, platformClass)
             .newInstance(handlerProxy, platformProxy)
-        serverClass.getMethod("start").invoke(server)
-        commandServer = server
-        return server
+        serverClass.getMethod("start").invoke(nativeServer)
+        return SingBoxServiceLifecycle(
+            startOrReload = { content, serviceOptions ->
+                serverClass.getMethod("startOrReloadService", String::class.java, overrideOptionsClass())
+                    .invoke(nativeServer, content, serviceOptions)
+            },
+            closeService = {
+                serverClass.getMethod("closeService").invoke(nativeServer)
+            },
+            closeServer = {
+                serverClass.getMethod("close").invoke(nativeServer)
+            }
+        ).also { serviceLifecycle = it }
     }
+
+    private fun overrideOptionsClass(): Class<*> =
+        Class.forName("io.nekohasekai.libbox.OverrideOptions")
 
     private fun createHandlerProxy(type: Class<*>): Any =
         JavaProxy.newProxyInstance(type.classLoader, arrayOf(type), InvocationHandler { _, method, _ ->
@@ -424,11 +435,10 @@ internal class SingBoxProbeEngine(context: Context) : Closeable {
 
     override fun close() {
         synchronized(lock) {
-            commandServer?.let { server ->
-                runCatching { server.javaClass.getMethod("closeService").invoke(server) }
-                runCatching { server.javaClass.getMethod("close").invoke(server) }
+            serviceLifecycle?.let { lifecycle ->
+                runCatching { lifecycle.close() }
             }
-            commandServer = null
+            serviceLifecycle = null
             platformProxy = null
             handlerProxy = null
         }
