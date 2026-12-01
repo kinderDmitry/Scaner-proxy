@@ -54,7 +54,7 @@ Public nodes are operated by third parties. A successful tunnel test is a point-
 
 ## Android on-device verification engine
 
-The Android scanner embeds sing-box/libbox 1.14.4 and tests each supported candidate through a real local mixed-proxy inbound and the candidate's sing-box outbound. It does not treat an open TCP port as a working proxy and does not request Android VPN permission. Probe sockets are bound to an available physical Android network so an already-active HAPP VPN cannot accidentally validate a candidate through the existing tunnel.
+The Android scanner embeds sing-box/libbox 1.14.6 and tests each supported candidate through a real local mixed-proxy inbound and the candidate's sing-box outbound. It does not treat an open TCP port as a working proxy and does not request Android VPN permission. Probe sockets are bound to an available physical Android network so an already-active HAPP VPN cannot accidentally validate a candidate through the existing tunnel.
 
 For each successfully established tunnel the app:
 - requires a real HTTPS HTTP 204 round-trip through the candidate;
