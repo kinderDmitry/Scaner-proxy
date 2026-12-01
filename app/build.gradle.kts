@@ -46,7 +46,7 @@ val downloadLibboxAar by tasks.registering {
             }
             val actualSha256 = sha256Hex(partial)
             check(actualSha256 == libboxAarSha256) {
-                "libbox $LIBBOX_VERSION SHA-256 mismatch: $actualSha256"
+                "libbox $libboxVersion SHA-256 mismatch: $actualSha256"
             }
             partial.copyTo(target, overwrite = true)
         } finally {
