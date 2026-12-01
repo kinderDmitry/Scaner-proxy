@@ -1,10 +1,15 @@
-an
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
 val libboxAar = layout.projectDirectory.file("libs/libbox.aar")
 check(libboxAar.asFile.isFile) {
     "Missing app/libs/libbox.aar. Build it first with scripts/build-libbox.sh using Go 1.26.11."
 }
 
-droid {
+android {
     namespace = "com.happ.proxyfinder"
     compileSdk = 35
 
