@@ -1,61 +1,10 @@
-import java.io.File
-import java.net.URL
-import java.security.MessageDigest
-
-plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
-}
-
-val libboxVersion = "1.14.6"
-val libboxAarSha256 = "bac5c1d8e2f0c47cf3a9baa64250e8b5fd4a6075c0a41846df31006c1698ba95"
-
-fun sha256Hex(file: File): String {
-    val digest = MessageDigest.getInstance("SHA-256")
-    file.inputStream().use { input ->
-        val buffer = ByteArray(64 * 1024)
-        while (true) {
-            val count = input.read(buffer)
-            if (count < 0) break
-            digest.update(buffer, 0, count)
-        }
-    }
-    return digest.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
-}
-
+an
 val libboxAar = layout.projectDirectory.file("libs/libbox.aar")
-val downloadLibboxAar by tasks.registering {
-    outputs.file(libboxAar)
-    outputs.upToDateWhen {
-        libboxAar.asFile.isFile && sha256Hex(libboxAar.asFile) == libboxAarSha256
-    }
-    doLast {
-        val target = libboxAar.asFile
-        target.parentFile.mkdirs()
-        val partial = File(target.parentFile, "${target.name}.part")
-        try {
-            val connection = URL(
-                "https://github.com/singbox-android/libbox/releases/download/$libboxVersion/libbox.aar"
-            ).openConnection().apply {
-                connectTimeout = 30_000
-                readTimeout = 180_000
-            }
-            connection.getInputStream().use { input ->
-                partial.outputStream().use { output -> input.copyTo(output) }
-            }
-            val actualSha256 = sha256Hex(partial)
-            check(actualSha256 == libboxAarSha256) {
-                "libbox $libboxVersion SHA-256 mismatch: $actualSha256"
-            }
-            partial.copyTo(target, overwrite = true)
-        } finally {
-            partial.delete()
-        }
-    }
+check(libboxAar.asFile.isFile) {
+    "Missing app/libs/libbox.aar. Build it first with scripts/build-libbox.sh using Go 1.26.11."
 }
 
-android {
+droid {
     namespace = "com.happ.proxyfinder"
     compileSdk = 35
 
@@ -113,7 +62,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     // Native sing-box engine for protocol-complete, real outbound verification.
     // libbox is GPL-3.0; corresponding application source is published with this repository.
-    implementation(files(libboxAar).builtBy(downloadLibboxAar))
+    implementation(files(libboxAar))
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
