@@ -54,11 +54,11 @@ Public nodes are operated by third parties. A successful tunnel test is a point-
 
 ## Android on-device verification engine
 
-The Android scanner embeds sing-box/libbox 1.14.6 and tests each supported candidate through a real local mixed-proxy inbound and the candidate's sing-box outbound. It does not treat an open TCP port as a working proxy and does not request Android VPN permission. Probe sockets are bound to an available physical Android network so an already-active HAPP VPN cannot accidentally validate a candidate through the existing tunnel.
+The Android scanner embeds sing-box/libbox 1.14.6 and tests each supported candidate through a real local mixed-proxy inbound and the candidate's sing-box outbound. Android CI builds libbox from the official `SagerNet/sing-box` v1.14.6 source with Go 1.26.11, gomobile v0.1.13 and Android NDK r28; it does not use the JitPack artifact because that artifact was found to contain the older Go 1.26.8 binary. CI inspects the final APK's `libbox.so` and rejects that old runtime. To build the AAR locally on Linux, install Go 1.26.11, OpenJDK 17, Android SDK and NDK r28, then run `LIBBOX_VERSION=v1.14.6 bash scripts/build-libbox.sh`. The generated `app/libs/libbox.aar` is intentionally ignored by Git. The scanner does not treat an open TCP port as a working proxy and does not request Android VPN permission. Probe sockets are bound to an available physical Android network so an already-active HAPP VPN cannot accidentally validate a candidate through the existing tunnel.
 
 For each successfully established tunnel the app:
 - requires a real HTTPS HTTP 204 round-trip through the candidate;
-- separately checks YouTube (`youtube.com/generate_204`), Instagram (`instagram.com/robots.txt`) and Telegram Web (`web.telegram.org/a/`);
+- separately checks YouTube (`youtube.com/generate_204`), Instagram (`instagram.com/robots.txt`) and Telegram API (`api.telegram.org/getMe`; HTTP 401 is treated as reachable because the endpoint requires authentication);
 - measures download throughput using a 1 MB Cloudflare download and stores the measured Mbps value;
 - stores per-service outcomes, latency and speed in the local SQLite catalog.
 
